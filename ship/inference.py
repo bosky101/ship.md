@@ -11,6 +11,9 @@ from urllib import error, request
 from .shipfile import ShipDocument, build_ship_context_text, find_matching_ship
 
 
+AVAILABLE_TOOLS = ['mv', 'sendUberDelivery', 'sendWhatsapp', 'sendEmail', 'makeCall', 'showToast']
+
+
 class InventoryInferenceClient:
     def __init__(self, api_key: str | None = None, model: str | None = None, timeout: float = 45.0):
         self.api_key = api_key or os.environ.get('HERMES_PORTAL_API_KEY')
@@ -85,7 +88,7 @@ class InventoryInferenceClient:
             'ship_documents': [document.to_dict() for document in ship_documents],
             'instructions': {
                 'return_format': 'strict JSON',
-                'allowed_tools': ['mv', 'sendWhatsapp', 'sendEmail', 'makeCall', 'showToast'],
+                'allowed_tools': AVAILABLE_TOOLS,
             },
             'ship_context': ship_context,
         }
@@ -116,6 +119,7 @@ class InventoryInferenceClient:
             )
         parsed.setdefault('status', 'ok')
         parsed.setdefault('ship_contexts', [document.to_dict() for document in ship_documents])
+        parsed.setdefault('available_tools', AVAILABLE_TOOLS)
         return parsed
 
     def _heuristic_plan(
@@ -141,6 +145,7 @@ class InventoryInferenceClient:
         result = {
             'status': 'heuristic',
             'tools': tools,
+            'available_tools': AVAILABLE_TOOLS,
             'ship_contexts': [document.to_dict() for document in ship_documents],
         }
         if matching_ship is not None:

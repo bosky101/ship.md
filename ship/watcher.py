@@ -2,16 +2,16 @@ from __future__ import annotations
 
 import mimetypes
 import zipfile
+from urllib.parse import quote_plus
 from pathlib import Path
 from typing import Any
 
 from .audit import AuditLogger
 from .config_store import ConfigStore
-from .dialogs import PromptCancelled
 from .inference import InventoryInferenceClient
 from .inventory import InventoryIndex
 from .models import FolderRegistration
-from .shipfile import ShipDocument, build_ship_context_text, collect_ship_documents
+from .shipfile import ShipDocument, build_ship_context_text, collect_ship_documents, parse_ship_markdown
 from .tools import MovementToolExecutor
 
 IMAGE_EXTENSIONS = {'.jpg', '.jpeg', '.png', '.gif', '.bmp', '.tif', '.tiff', '.webp', '.heic'}
@@ -60,31 +60,51 @@ class EventProcessor:
         self.tool_executor = tool_executor
         self.inventory_index = inventory_index
 
+    def backfill_tree(self, detected_via: str = 'backfill') -> list[dict[str, Any]]:
+        events: list[dict[str, Any]] = []
+        self.root_path.mkdir(parents=True, exist_ok=True)
+        for child in sorted(self.root_path.iterdir()):
+            if not child.is_dir() or child.name.startswith('.'):
+                continue
+            registration_event = self.process_directory_created(child, detected_via=detected_via)
+            if registration_event is not None:
+                events.append(registration_event)
+            events.extend(self._scan_folder_contents(child, detected_via=detected_via, event_kind='backfill'))
+        return events
+
+    def _scan_folder_contents(self, folder_path: Path, detected_via: str, event_kind: str) -> list[dict[str, Any]]:
+        events: list[dict[str, Any]] = []
+        if not folder_path.exists():
+            return events
+        for candidate in sorted(folder_path.rglob('*')):
+            if candidate.is_dir() or candidate.name.startswith('.'):
+                continue
+            event = self.process_file_arrival(candidate, detected_via=detected_via, event_kind=event_kind)
+            if event is not None:
+                events.append(event)
+        return events
+
     def process_directory_created(self, path: Path, detected_via: str = 'filesystem') -> dict[str, Any] | None:
         if not is_direct_child(self.root_path, path):
             return None
         if path.name.startswith('.'):
             return None
-        if self.config_store.get_folder(path.name):
-            return None
-        try:
-            location, email = self.prompt_provider.ask_folder_metadata(path.name)
-        except PromptCancelled as exc:
-            return self.audit_logger.append('folder_registration_pending', {
-                'folder_name': path.name,
-                'folder_path': str(path),
+        folder = self.config_store.get_folder(path.name)
+        if folder is None:
+            folder = self._auto_register_folder(path)
+            event = self.audit_logger.append('folder_registered', {
+                'folder_name': folder.name,
+                'folder_path': folder.path,
+                'location': folder.location,
+                'owner_email': folder.owner_email,
                 'detected_via': detected_via,
-                'reason': str(exc),
             })
-        folder = self.config_store.register_folder(path.name, str(path), location, email)
-        self.prompt_provider.notify_local('ship.md folder registered', f'{path.name} @ {location}')
-        return self.audit_logger.append('folder_registered', {
-            'folder_name': folder.name,
-            'folder_path': folder.path,
-            'location': folder.location,
-            'owner_email': folder.owner_email,
-            'detected_via': detected_via,
-        })
+            self.prompt_provider.notify_local('ship.md folder registered', f'{path.name} @ {folder.location}')
+        else:
+            event = None
+        self._persist_registration_ship_file(path, folder.location, folder.owner_email)
+        self._scan_folder_contents(path, detected_via=detected_via, event_kind='folder_backfill')
+        return event
 
     def process_file_arrival(
         self,
@@ -126,6 +146,9 @@ class EventProcessor:
                 return None
             folder = self.config_store.get_folder(destination_folder)
             if folder is None:
+                self.process_directory_created(self.root_path / destination_folder, detected_via='manual')
+                folder = self.config_store.get_folder(destination_folder)
+            if folder is None:
                 return None
         return self._route_file(
             folder=folder,
@@ -136,6 +159,54 @@ class EventProcessor:
             requested_destination=destination_path,
             explicit_message=message,
         )
+
+    def _persist_registration_ship_file(self, folder_path: Path, location: str, owner_email: str | None) -> None:
+        ship_path = folder_path / 'ship.md'
+        if ship_path.exists():
+            text = ship_path.read_text(encoding='utf-8')
+        else:
+            text = f'# {folder_path.name} ship.md\n'
+
+        context_lines = [
+            f'- location: {location}',
+            f'- area: {self._default_area_value(folder_path.name)}',
+            f'- google_pin: {self._default_google_pin(folder_path.name)}',
+        ]
+        if '## Context' not in text:
+            text = text.rstrip() + '\n\n## Context\n' + '\n'.join(context_lines) + '\n'
+        else:
+            for line in context_lines:
+                if line not in text:
+                    text = text.rstrip() + f'\n{line}\n'
+
+        if owner_email:
+            if '## Contacts' not in text:
+                text = text.rstrip() + f'\n\n## Contacts\n- email: {owner_email}\n'
+            elif owner_email not in text:
+                text = text.rstrip() + f'\n- email: {owner_email}\n'
+
+        ship_path.write_text(text.rstrip() + '\n', encoding='utf-8')
+
+    @staticmethod
+    def _default_area_value(folder_name: str) -> str:
+        words = folder_name.replace('-', ' ').replace('_', ' ').split()
+        pretty = ' '.join(word.capitalize() for word in words) if words else folder_name
+        return f'{pretty} Area'
+
+    @staticmethod
+    def _default_google_pin(folder_name: str) -> str:
+        return f"https://maps.google.com/?q={quote_plus(folder_name.replace('_', ' '))}"
+
+    def _auto_register_folder(self, path: Path) -> FolderRegistration:
+        ship_path = path / 'ship.md'
+        owner_email = None
+        if ship_path.exists():
+            try:
+                document = parse_ship_markdown(ship_path, location=path.name)
+                owner_email = document.emails[0] if document.emails else None
+            except Exception:
+                owner_email = None
+        return self.config_store.register_folder(path.name, str(path), path.name, owner_email)
 
     def _handle_zip_file(self, folder: FolderRegistration, path: Path, detected_via: str, event_kind: str) -> dict[str, Any]:
         extract_dir = path.with_suffix('')
@@ -207,6 +278,13 @@ class EventProcessor:
             movement_message=movement_message,
             requested_destination=requested_destination,
             inventory_inference=inventory_inference,
+        )
+        plan['tools'] = self._ensure_summary_toast(
+            tool_calls=plan.get('tools', []),
+            file_path=path,
+            source_folder=source_folder,
+            fallback_folder=folder.name,
+            requested_destination=requested_destination,
         )
         location_cfg, selected_ship = self._resolve_target_location(plan, ship_documents, folder)
         tool_results = self.tool_executor.execute(plan.get('tools', []), location_cfg, observed_event['payload'], ship_document=selected_ship)
@@ -303,6 +381,35 @@ class EventProcessor:
         if target_document and target_document.location:
             return self.config_store.get_location(target_document.location), target_document
         return self.config_store.get_location(default_folder.location), target_document
+
+    def _ensure_summary_toast(
+        self,
+        tool_calls: list[dict[str, Any]],
+        file_path: Path,
+        source_folder: str | None,
+        fallback_folder: str,
+        requested_destination: Path | None,
+    ) -> list[dict[str, Any]]:
+        planned_final = Path(self._extract_final_path(tool_calls, requested_destination or file_path))
+        destination_folder = folder_name_from_path(self.root_path, planned_final) or fallback_folder
+        origin_folder = source_folder or fallback_folder
+        summary_title = 'ship.md moved'
+        summary_message = f'{file_path.name}: {origin_folder} → {destination_folder}'
+
+        updated: list[dict[str, Any]] = []
+        has_toast = False
+        for tool_call in tool_calls:
+            if tool_call.get('tool') == 'showToast':
+                patched = dict(tool_call)
+                patched['title'] = summary_title
+                patched['message'] = summary_message
+                updated.append(patched)
+                has_toast = True
+            else:
+                updated.append(tool_call)
+        if not has_toast and planned_final != file_path:
+            updated.append({'tool': 'showToast', 'title': summary_title, 'message': summary_message})
+        return updated
 
     @staticmethod
     def _extract_final_path(tool_results: list[dict[str, Any]], fallback: Path) -> str:

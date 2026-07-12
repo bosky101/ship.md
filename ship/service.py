@@ -49,11 +49,15 @@ class ShipService:
         self.inventory_index.bootstrap()
         return self.config_store.bootstrap()
 
+    def backfill_existing_state(self) -> list[dict]:
+        return self.processor.backfill_tree()
+
     def manual_move(self, source_path: Path, destination_path: Path, message: str | None = None):
         return self.processor.process_manual_move(Path(source_path), Path(destination_path), message=message)
 
     def start(self) -> None:
         self.bootstrap()
+        self.backfill_existing_state()
         from watchdog.observers import Observer
         handler = make_watchdog_handler(self.processor)
         observer = Observer()
@@ -79,7 +83,7 @@ class ShipService:
 
 
 def default_paths() -> tuple[Path, Path]:
-    root = Path(os.environ.get('SHIP_ROOT_PATH') or os.environ.get('CP_ROOT_PATH') or '~/cp').expanduser()
+    root = Path(os.environ.get('SHIP_ROOT_PATH') or os.environ.get('CP_ROOT_PATH') or '~/ship').expanduser()
     support = Path(os.environ.get('SHIP_SUPPORT_DIR') or os.environ.get('CP_SUPPORT_DIR') or '~/Library/Application Support/ship-md').expanduser()
     return root, support
 

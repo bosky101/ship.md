@@ -65,7 +65,7 @@ class StubInferenceClient:
             'requested_destination': str(requested_destination) if requested_destination else None,
             'inventory_inference': inventory_inference,
         })
-        target = ship_documents[0] if ship_documents else None
+        target = next((doc for doc in ship_documents if doc.matches_file_name(file_path.name)), ship_documents[0] if ship_documents else None)
         if requested_destination is not None:
             target_path = requested_destination
         elif target is not None:
@@ -144,6 +144,98 @@ class ShipWatcherTests(unittest.TestCase):
                 'select folder_name, item_name, quantity, source_file from inventory_index order by folder_name, item_name, source_file'
             ).fetchall()
 
+
+    def test_process_directory_created_writes_registration_details_into_ship_md(self):
+        incoming = self.root / 'incoming'
+        incoming.mkdir(parents=True, exist_ok=True)
+
+        self.service.processor.process_directory_created(incoming)
+
+        ship_md = incoming / 'ship.md'
+        self.assertTrue(ship_md.exists())
+        contents = ship_md.read_text(encoding='utf-8')
+        self.assertIn('## Context', contents)
+        self.assertIn('- location: incoming', contents)
+        self.assertIn('- area: Incoming Area', contents)
+        self.assertIn('- google_pin: https://maps.google.com/?q=incoming', contents)
+        self.assertIn('- area: Incoming Area', contents)
+        self.assertIn('- google_pin: https://maps.google.com/?q=incoming', contents)
+
+    def test_process_directory_created_preserves_existing_ship_md_and_adds_context(self):
+        incoming = self.root / 'incoming'
+        incoming.mkdir(parents=True, exist_ok=True)
+        existing = '# Incoming ship.md\n\n## Inventory\n- laptop\n'
+        (incoming / 'ship.md').write_text(existing, encoding='utf-8')
+
+        self.service.processor.process_directory_created(incoming)
+
+        contents = (incoming / 'ship.md').read_text(encoding='utf-8')
+        self.assertIn('## Inventory', contents)
+        self.assertIn('- laptop', contents)
+        self.assertIn('## Context', contents)
+        self.assertIn('- location: incoming', contents)
+
+    def test_process_directory_created_does_not_prompt_and_registers_folder_automatically(self):
+        self.prompt.answers.clear()
+        incoming = self.root / 'incoming'
+        incoming.mkdir(parents=True, exist_ok=True)
+        (incoming / 'ship.md').write_text('# Incoming ship.md\n\n## Contacts\n- email: owner@example.com\n', encoding='utf-8')
+
+        event = self.service.processor.process_directory_created(incoming)
+
+        self.assertIsNotNone(event)
+        folder = self.service.config_store.get_folder('incoming')
+        self.assertIsNotNone(folder)
+        self.assertEqual(folder.location, 'incoming')
+        self.assertEqual(folder.owner_email, 'owner@example.com')
+
+    def test_process_directory_created_backfills_existing_files_without_removing_unknowns(self):
+        incoming = self.root / 'incoming'
+        nested = incoming / 'nested'
+        nested.mkdir(parents=True, exist_ok=True)
+        known_text = incoming / 'stock.txt'
+        unknown_binary = nested / 'mystery.bin'
+        known_text.write_text('we have 7 apples', encoding='utf-8')
+        unknown_binary.write_bytes(b'raw-bytes')
+
+        event = self.service.processor.process_directory_created(incoming)
+
+        self.assertIsNotNone(event)
+        self.assertTrue(known_text.exists())
+        self.assertTrue(unknown_binary.exists())
+        self.assertEqual(
+            self.fetch_inventory_rows(),
+            [('incoming', 'apples', 7, str(known_text))],
+        )
+
+    def test_backfill_existing_state_registers_and_indexes_preexisting_tree(self):
+        incoming = self.root / 'incoming'
+        warehouse = self.root / 'warehouse'
+        incoming.mkdir(parents=True, exist_ok=True)
+        warehouse.mkdir(parents=True, exist_ok=True)
+        stock = incoming / 'stock.txt'
+        ship_doc = warehouse / 'ship.md'
+        stock.write_text('we have 9 bananas', encoding='utf-8')
+        ship_doc.write_text('# Warehouse ship.md\n\n## Inventory\n- laptop\n', encoding='utf-8')
+
+        events = self.service.backfill_existing_state()
+
+        self.assertGreaterEqual(len(events), 2)
+        self.assertTrue(stock.exists())
+        self.assertTrue(ship_doc.exists())
+        ship_contents = ship_doc.read_text(encoding='utf-8')
+        self.assertIn('- location: warehouse', ship_contents)
+        self.assertIn('- area: Warehouse Area', ship_contents)
+        self.assertIn('- google_pin: https://maps.google.com/?q=warehouse', ship_contents)
+        self.assertEqual(
+            self.fetch_inventory_rows(),
+            [('incoming', 'bananas', 9, str(stock))],
+        )
+        event_types = [entry['event_type'] for entry in self.service.audit_logger.read_all()]
+        self.assertIn('folder_registered', event_types)
+        self.assertIn('ship_updated', event_types)
+        self.assertIn('file_observed', event_types)
+
     def test_parse_ship_markdown_extracts_inventory_and_contacts(self):
         ship_path = self.root / 'warehouse' / 'ship.md'
         ship_path.parent.mkdir(parents=True, exist_ok=True)
@@ -180,6 +272,7 @@ class ShipWatcherTests(unittest.TestCase):
         tool_names = [call['tool'] for call in self.service.tool_executor.calls]
         self.assertIn('mv', tool_names)
         self.assertIn('showToast', tool_names)
+        self.assertTrue(any(title == 'ship.md moved' and 'incoming → warehouse' in message for title, message in self.prompt.notifications))
         self.assertIn('sendEmail', tool_names)
         self.assertIn('sendWhatsapp', tool_names)
         self.assertIn('makeCall', tool_names)
@@ -216,7 +309,7 @@ class ShipWatcherTests(unittest.TestCase):
 
         event = self.service.processor.process_file_move(incoming / 'laptop.jpg', destination)
         self.assertIsNotNone(event)
-        self.assertTrue(any(title == 'ship.md move' for title, _message in self.prompt.notifications))
+        self.assertTrue(any(title == 'ship.md moved' and 'incoming → warehouse' in message for title, message in self.prompt.notifications))
         movement_events = [entry for entry in self.service.audit_logger.read_all() if entry['event_type'] == 'movement_executed']
         self.assertGreaterEqual(len(movement_events), 1)
         self.assertEqual(movement_events[-1]['payload']['event_kind'], 'moved')

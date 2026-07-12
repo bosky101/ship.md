@@ -4,6 +4,7 @@ import argparse
 import json
 from pathlib import Path
 
+from .admin import run_admin_portal
 from .service import build_service, default_paths
 from .tray import run_tray
 
@@ -11,7 +12,7 @@ from .tray import run_tray
 def main() -> int:
     default_root, default_support = default_paths()
     parser = argparse.ArgumentParser(description='ship.md tray inventory watcher')
-    parser.add_argument('--root', default=str(default_root), help='Watched root path (default: ~/cp)')
+    parser.add_argument('--root', default=str(default_root), help='Watched root path (default: ~/ship)')
     parser.add_argument('--support-dir', default=str(default_support), help='Config + audit storage directory')
     subparsers = parser.add_subparsers(dest='command', required=True)
 
@@ -20,6 +21,10 @@ def main() -> int:
     subparsers.add_parser('headless')
     subparsers.add_parser('show-config')
     subparsers.add_parser('show-audit')
+
+    admin_parser = subparsers.add_parser('admin')
+    admin_parser.add_argument('--host', default='127.0.0.1', help='Admin portal bind host')
+    admin_parser.add_argument('--port', type=int, default=8765, help='Admin portal bind port')
 
     endpoint_parser = subparsers.add_parser('location-endpoint')
     endpoint_parser.add_argument('location')
@@ -70,6 +75,9 @@ def main() -> int:
         return 0
     if args.command == 'headless':
         service.run_forever()
+        return 0
+    if args.command == 'admin':
+        run_admin_portal(root_path=args.root, support_dir=args.support_dir, host=args.host, port=args.port)
         return 0
     if args.command == 'run':
         run_tray(root_path=args.root, support_dir=args.support_dir)

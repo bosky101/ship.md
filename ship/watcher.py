@@ -103,6 +103,7 @@ class EventProcessor:
         else:
             event = None
         self._persist_registration_ship_file(path, folder.location, folder.owner_email)
+        self._ensure_leaf_ship_files(path)
         self._scan_folder_contents(path, detected_via=detected_via, event_kind='folder_backfill')
         return event
 
@@ -160,7 +161,13 @@ class EventProcessor:
             explicit_message=message,
         )
 
-    def _persist_registration_ship_file(self, folder_path: Path, location: str, owner_email: str | None) -> None:
+    def _persist_registration_ship_file(
+        self,
+        folder_path: Path,
+        location: str,
+        owner_email: str | None,
+        contacts: dict[str, list[str]] | None = None,
+    ) -> None:
         ship_path = folder_path / 'ship.md'
         if ship_path.exists():
             text = ship_path.read_text(encoding='utf-8')
@@ -170,7 +177,7 @@ class EventProcessor:
         context_lines = [
             f'- location: {location}',
             f'- area: {self._default_area_value(folder_path.name)}',
-            f'- google_pin: {self._default_google_pin(folder_path.name)}',
+            f'- google_pin: {self._default_google_pin(location)}',
         ]
         if '## Context' not in text:
             text = text.rstrip() + '\n\n## Context\n' + '\n'.join(context_lines) + '\n'
@@ -179,13 +186,74 @@ class EventProcessor:
                 if line not in text:
                     text = text.rstrip() + f'\n{line}\n'
 
+        contact_lines: list[str] = []
         if owner_email:
+            contact_lines.append(f'- email: {owner_email}')
+        if contacts:
+            for email in contacts.get('emails', []):
+                line = f'- email: {email}'
+                if line not in contact_lines:
+                    contact_lines.append(line)
+            for whatsapp in contacts.get('whatsapps', []):
+                line = f'- whatsapp: {whatsapp}'
+                if line not in contact_lines:
+                    contact_lines.append(line)
+            for call in contacts.get('calls', []):
+                line = f'- call: {call}'
+                if line not in contact_lines:
+                    contact_lines.append(line)
+
+        if contact_lines:
             if '## Contacts' not in text:
-                text = text.rstrip() + f'\n\n## Contacts\n- email: {owner_email}\n'
-            elif owner_email not in text:
-                text = text.rstrip() + f'\n- email: {owner_email}\n'
+                text = text.rstrip() + '\n\n## Contacts\n' + '\n'.join(contact_lines) + '\n'
+            else:
+                for line in contact_lines:
+                    if line not in text:
+                        text = text.rstrip() + f'\n{line}\n'
 
         ship_path.write_text(text.rstrip() + '\n', encoding='utf-8')
+
+    def _ensure_leaf_ship_files(self, top_folder_path: Path) -> None:
+        for folder_path in self._iter_leaf_directories(top_folder_path):
+            location = self._leaf_location_value(folder_path)
+            contacts = self._inherited_contacts(folder_path)
+            owner_email = contacts['emails'][0] if contacts.get('emails') else None
+            self._persist_registration_ship_file(folder_path, location, owner_email, contacts=contacts)
+
+    def _iter_leaf_directories(self, top_folder_path: Path) -> list[Path]:
+        leaf_dirs: list[Path] = []
+        for candidate in [top_folder_path, *sorted(top_folder_path.rglob('*'))]:
+            if not candidate.is_dir() or candidate.name.startswith('.'):
+                continue
+            child_dirs = [child for child in candidate.iterdir() if child.is_dir() and not child.name.startswith('.')]
+            if not child_dirs:
+                leaf_dirs.append(candidate)
+        return leaf_dirs
+
+    def _leaf_location_value(self, folder_path: Path) -> str:
+        try:
+            return folder_path.relative_to(self.root_path).as_posix()
+        except ValueError:
+            return folder_path.name
+
+    def _inherited_contacts(self, folder_path: Path) -> dict[str, list[str]]:
+        current = folder_path.parent
+        while True:
+            ship_path = current / 'ship.md'
+            if ship_path.exists():
+                try:
+                    document = parse_ship_markdown(ship_path, location=self._leaf_location_value(current))
+                    return {
+                        'emails': document.emails,
+                        'whatsapps': document.whatsapps,
+                        'calls': document.calls,
+                    }
+                except Exception:
+                    pass
+            if current == self.root_path or current.parent == current:
+                break
+            current = current.parent
+        return {'emails': [], 'whatsapps': [], 'calls': []}
 
     @staticmethod
     def _default_area_value(folder_name: str) -> str:
@@ -194,8 +262,8 @@ class EventProcessor:
         return f'{pretty} Area'
 
     @staticmethod
-    def _default_google_pin(folder_name: str) -> str:
-        return f"https://maps.google.com/?q={quote_plus(folder_name.replace('_', ' '))}"
+    def _default_google_pin(label: str) -> str:
+        return f"https://maps.google.com/?q={quote_plus(label.replace('_', ' '))}"
 
     def _auto_register_folder(self, path: Path) -> FolderRegistration:
         ship_path = path / 'ship.md'

@@ -12,7 +12,7 @@ OPTIONS = {
     'plist': {
         'CFBundleName': 'ship.md',
         'CFBundleDisplayName': 'ship.md',
-        'CFBundleIdentifier': 'com.aigrantsindia.shipmd',
+        'CFBundleIdentifier': 'com.boskykode.shipmd',
         'CFBundleVersion': '0.1.0',
         'CFBundleShortVersionString': '0.1.0',
         'LSUIElement': True,

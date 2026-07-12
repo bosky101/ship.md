@@ -151,7 +151,7 @@ Double-clicking it will:
 - prompt for confirmation
 - stop the running ship.md app if needed
 - remove `/Applications/ship.md.app`
-- forget the installer receipt `com.aigrantsindia.shipmd.pkg`
+- forget the installer receipt `com.boskykode.shipmd.pkg`
 
 It intentionally leaves support data in:
 - `~/Library/Application Support/ship-md/`

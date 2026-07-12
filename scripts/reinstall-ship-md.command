@@ -5,7 +5,7 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 PKG_PATH="$ROOT/dist/ship-md-installer.pkg"
 APP_PATH="/Applications/ship.md.app"
 UNINSTALLER_PATH="/Applications/Uninstall ship.md.command"
-RECEIPT_ID="com.aigrantsindia.shipmd.pkg"
+RECEIPT_ID="com.boskykode.shipmd.pkg"
 
 if [ ! -f "$PKG_PATH" ]; then
   echo "Missing installer package: $PKG_PATH" >&2

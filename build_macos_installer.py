@@ -56,7 +56,7 @@ def main() -> int:
         'pkgbuild',
         '--root', str(PAYLOAD_ROOT),
         '--install-location', '/',
-        '--identifier', 'com.aigrantsindia.shipmd.pkg',
+        '--identifier', 'com.boskykode.shipmd.pkg',
         '--version', '0.1.0',
         str(PKG_PATH),
     ])

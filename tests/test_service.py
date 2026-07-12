@@ -208,6 +208,26 @@ class ShipWatcherTests(unittest.TestCase):
             [('incoming', 'apples', 7, str(known_text))],
         )
 
+    def test_backfill_existing_state_creates_ship_md_for_leaf_folders(self):
+        eg1 = self.root / 'eg1'
+        home = eg1 / 'home'
+        office = eg1 / 'office'
+        home.mkdir(parents=True, exist_ok=True)
+        office.mkdir(parents=True, exist_ok=True)
+        (eg1 / 'ship.md').write_text(
+            '# eg1 ship.md\n\n## Contacts\n- email: parent@example.com\n',
+            encoding='utf-8',
+        )
+
+        self.service.backfill_existing_state()
+
+        home_ship = (home / 'ship.md').read_text(encoding='utf-8')
+        office_ship = (office / 'ship.md').read_text(encoding='utf-8')
+        self.assertIn('- location: eg1/home', home_ship)
+        self.assertIn('- email: parent@example.com', home_ship)
+        self.assertIn('- location: eg1/office', office_ship)
+        self.assertIn('- email: parent@example.com', office_ship)
+
     def test_backfill_existing_state_registers_and_indexes_preexisting_tree(self):
         incoming = self.root / 'incoming'
         warehouse = self.root / 'warehouse'

@@ -3,7 +3,7 @@ set -euo pipefail
 
 APP_PATH="/Applications/ship.md.app"
 UNINSTALLER_PATH="/Applications/Uninstall ship.md.command"
-RECEIPT_ID="com.aigrantsindia.shipmd.pkg"
+RECEIPT_ID="com.boskykode.shipmd.pkg"
 CURRENT_USER="$(stat -f%Su /dev/console)"
 SUPPORT_DIR="/Users/${CURRENT_USER}/Library/Application Support/ship-md"
 
@@ -11,7 +11,7 @@ read -r -d '' UNINSTALL_SCRIPT <<'EOS' || true
 set -euo pipefail
 APP_PATH="/Applications/ship.md.app"
 UNINSTALLER_PATH="/Applications/Uninstall ship.md.command"
-RECEIPT_ID="com.aigrantsindia.shipmd.pkg"
+RECEIPT_ID="com.boskykode.shipmd.pkg"
 CURRENT_USER="$(stat -f%Su /dev/console)"
 SUPPORT_DIR="/Users/${CURRENT_USER}/Library/Application Support/ship-md"
 

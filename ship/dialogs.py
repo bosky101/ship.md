@@ -27,11 +27,24 @@ class MacPromptProvider:
         set dialogResult to display dialog {json.dumps(prompt)} with title {json.dumps(title)} default answer {json.dumps(default)} buttons {{"Cancel", "OK"}} default button "OK"
         return text returned of dialogResult
         """
-        completed = subprocess.run(['osascript', '-e', script], capture_output=True, text=True)
+        completed = subprocess.run(
+            ['osascript', '-e', script],
+            capture_output=True,
+            text=True,
+            encoding='utf-8',
+            errors='replace',
+        )
         if completed.returncode != 0:
             raise PromptCancelled(completed.stderr.strip() or 'Prompt was cancelled')
         return completed.stdout.strip()
 
     def notify_local(self, title: str, message: str) -> None:
         script = f'display notification {json.dumps(message)} with title {json.dumps(title)}'
-        subprocess.run(['osascript', '-e', script], capture_output=True, text=True, check=False)
+        subprocess.run(
+            ['osascript', '-e', script],
+            capture_output=True,
+            text=True,
+            encoding='utf-8',
+            errors='replace',
+            check=False,
+        )

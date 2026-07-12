@@ -32,3 +32,6 @@ pip-wheel-metadata/
 # IDE files
 .vscode/
 .idea/
+
+# Local Hermes workspace files
+.hermes/

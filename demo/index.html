@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Dashboard · ship admin</title>
+  <style>
+    :root { color-scheme: light dark; }
+    body { font-family: -apple-system, BlinkMacSystemFont, sans-serif; margin: 0; background: #0b1020; color: #e5e7eb; }
+    a { color: #7dd3fc; text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    code, pre { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+    .shell { max-width: 1400px; margin: 0 auto; padding: 24px; }
+    .nav { display: flex; gap: 16px; margin-bottom: 24px; flex-wrap: wrap; }
+    .nav a { padding: 8px 12px; border: 1px solid #334155; border-radius: 999px; background: #111827; }
+    .muted { color: #94a3b8; }
+    .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; margin: 20px 0; }
+    .stat { background: #111827; border: 1px solid #334155; border-radius: 16px; padding: 16px; }
+    .stat .label { color: #94a3b8; font-size: 13px; }
+    .stat .value { font-size: 28px; font-weight: 700; margin-top: 8px; }
+    .panel { background: #111827; border: 1px solid #334155; border-radius: 16px; padding: 18px; margin-top: 16px; overflow: hidden; }
+    .panel-header { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; }
+    .grid-two { display: grid; grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); gap: 16px; }
+    .filters { display: flex; gap: 12px; align-items: end; flex-wrap: wrap; margin-bottom: 12px; }
+    label { display: grid; gap: 6px; font-size: 14px; }
+    input, select, button { background: #020617; color: #e5e7eb; border: 1px solid #475569; border-radius: 10px; padding: 10px 12px; }
+    button { cursor: pointer; }
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; }
+    th, td { text-align: left; vertical-align: top; border-bottom: 1px solid #243041; padding: 10px; font-size: 14px; }
+    th { color: #93c5fd; position: sticky; top: 0; background: #111827; }
+    .cell { white-space: pre-wrap; word-break: break-word; max-width: 480px; }
+    .empty { color: #94a3b8; }
+    pre { white-space: pre-wrap; word-break: break-word; background: #020617; padding: 14px; border-radius: 12px; border: 1px solid #243041; }
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <nav class="nav">
+      <a href="/">Dashboard</a>
+      <a href="/inventory">Inventory</a>
+      <a href="/logs">Logs</a>
+      <a href="/config">Config</a>
+      <a href="/api/summary">API summary</a>
+    </nav>
+            <h1>ship.md admin portal</h1>
+        <p class="muted">SQLite inventory, config, and audit log visibility for the watcher service.</p>
+        <div class="stats"><div class="stat"><div class="label">Folders</div><div class="value">9</div></div><div class="stat"><div class="label">Locations</div><div class="value">8</div></div><div class="stat"><div class="label">Subscribers</div><div class="value">6</div></div><div class="stat"><div class="label">Inventory rows</div><div class="value">0</div></div><div class="stat"><div class="label">Inventory total qty</div><div class="value">0</div></div><div class="stat"><div class="label">Audit events</div><div class="value">224</div></div></div>
+        <div class="panel">
+          <h2>Paths</h2>
+          <ul>
+            <li><strong>Root path:</strong> <code>/Users/bosky/cp</code></li>
+            <li><strong>Support dir:</strong> <code>/Users/bosky/Library/Application Support/ship-md</code></li>
+            <li><strong>Vision model:</strong> <code>anthropic/claude-sonnet-5</code></li>
+            <li><strong>Latest event:</strong> service_stopped @ 2026-07-12T10:06:47.644751+00:00</li>
+          </ul>
+        </div>
+        <div class="grid-two">
+          <div class="panel">
+            <div class="panel-header"><h2>Recent inventory</h2><a href="/inventory">View all</a></div>
+            <p class="empty">No rows.</p>
+          </div>
+          <div class="panel">
+            <div class="panel-header"><h2>Recent logs</h2><a href="/logs">View all</a></div>
+            <div class="table-wrap"><table><thead><tr><th>timestamp</th><th>event_type</th><th>event_id</th></tr></thead><tbody><tr><td><div class="cell">2026-07-12T10:06:47.644751+00:00</div></td><td><div class="cell">service_stopped</div></td><td><div class="cell">12d0ef0f-f2a0-418c-8f8d-6f8c7ba0e36f</div></td></tr><tr><td><div class="cell">2026-07-12T10:01:20.189059+00:00</div></td><td><div class="cell">ship_updated</div></td><td><div class="cell">bc8cb9ad-92ce-4760-b947-ccb49b7f4e90</div></td></tr><tr><td><div class="cell">2026-07-12T10:01:20.185845+00:00</div></td><td><div class="cell">ship_updated</div></td><td><div class="cell">29dd7d4d-5aba-4f24-8d02-93001acb513c</div></td></tr><tr><td><div class="cell">2026-07-12T10:01:20.097546+00:00</div></td><td><div class="cell">folder_registered</div></td><td><div class="cell">fe2ca64c-abb6-4513-ab6b-04026a6d693a</div></td></tr><tr><td><div class="cell">2026-07-12T10:01:12.246890+00:00</div></td><td><div class="cell">ship_updated</div></td><td><div class="cell">c89a56f2-26bd-4c04-bce0-44e77b264cd2</div></td></tr><tr><td><div class="cell">2026-07-12T10:01:12.235586+00:00</div></td><td><div class="cell">ship_updated</div></td><td><div class="cell">045573f4-03bf-4c0a-92a5-b37ef22f0cec</div></td></tr><tr><td><div class="cell">2026-07-12T10:01:12.226837+00:00</div></td><td><div class="cell">ship_updated</div></td><td><div class="cell">2c9bdca9-e037-4bf4-ad90-e8cb44b9d03e</div></td></tr><tr><td><div class="cell">2026-07-12T10:01:12.134410+00:00</div></td><td><div class="cell">folder_registered</div></td><td><div class="cell">14589f50-b2ad-42e4-926c-808fa9c074ab</div></td></tr><tr><td><div class="cell">2026-07-12T10:00:16.582036+00:00</div></td><td><div class="cell">file_observed</div></td><td><div class="cell">67f79047-0333-427d-a559-e55b6a6f17c5</div></td></tr><tr><td><div class="cell">2026-07-12T09:48:01.212574+00:00</div></td><td><div class="cell">ship_updated</div></td><td><div class="cell">e2bd51ff-c297-49a2-9c6d-7c5ea34ed2d1</div></td></tr></tbody></table></div>
+          </div>
+        </div>
+        
+  </div>
+</body>
+</html>

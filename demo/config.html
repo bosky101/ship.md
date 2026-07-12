@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Config · ship admin</title>
+  <style>
+    :root { color-scheme: light dark; }
+    body { font-family: -apple-system, BlinkMacSystemFont, sans-serif; margin: 0; background: #0b1020; color: #e5e7eb; }
+    a { color: #7dd3fc; text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    code, pre { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+    .shell { max-width: 1400px; margin: 0 auto; padding: 24px; }
+    .nav { display: flex; gap: 16px; margin-bottom: 24px; flex-wrap: wrap; }
+    .nav a { padding: 8px 12px; border: 1px solid #334155; border-radius: 999px; background: #111827; }
+    .muted { color: #94a3b8; }
+    .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; margin: 20px 0; }
+    .stat { background: #111827; border: 1px solid #334155; border-radius: 16px; padding: 16px; }
+    .stat .label { color: #94a3b8; font-size: 13px; }
+    .stat .value { font-size: 28px; font-weight: 700; margin-top: 8px; }
+    .panel { background: #111827; border: 1px solid #334155; border-radius: 16px; padding: 18px; margin-top: 16px; overflow: hidden; }
+    .panel-header { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; }
+    .grid-two { display: grid; grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); gap: 16px; }
+    .filters { display: flex; gap: 12px; align-items: end; flex-wrap: wrap; margin-bottom: 12px; }
+    label { display: grid; gap: 6px; font-size: 14px; }
+    input, select, button { background: #020617; color: #e5e7eb; border: 1px solid #475569; border-radius: 10px; padding: 10px 12px; }
+    button { cursor: pointer; }
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; }
+    th, td { text-align: left; vertical-align: top; border-bottom: 1px solid #243041; padding: 10px; font-size: 14px; }
+    th { color: #93c5fd; position: sticky; top: 0; background: #111827; }
+    .cell { white-space: pre-wrap; word-break: break-word; max-width: 480px; }
+    .empty { color: #94a3b8; }
+    pre { white-space: pre-wrap; word-break: break-word; background: #020617; padding: 14px; border-radius: 12px; border: 1px solid #243041; }
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <nav class="nav">
+      <a href="/">Dashboard</a>
+      <a href="/inventory">Inventory</a>
+      <a href="/logs">Logs</a>
+      <a href="/config">Config</a>
+      <a href="/api/summary">API summary</a>
+    </nav>
+            <h1>Configuration</h1>
+        <p class="muted">Current watcher configuration loaded from <code>config.json</code>.</p>
+        <div class="panel">
+          <h2>App config</h2>
+          <pre>{
+  &quot;root_path&quot;: &quot;/Users/bosky/cp&quot;,
+  &quot;support_dir&quot;: &quot;/Users/bosky/Library/Application Support/ship-md&quot;,
+  &quot;default_email_endpoint&quot;: null,
+  &quot;default_whatsapp_endpoint&quot;: null,
+  &quot;default_call_endpoint&quot;: null,
+  &quot;vision_model&quot;: &quot;anthropic/claude-sonnet-5&quot;
+}</pre>
+        </div>
+        <div class="grid-two">
+          <div class="panel">
+            <div class="panel-header"><h2>Folders</h2><span>9 total</span></div>
+            <div class="table-wrap"><table><thead><tr><th>name</th><th>path</th><th>location</th><th>owner_email</th><th>created_at</th><th>status</th></tr></thead><tbody><tr><td><div class="cell">incoming</div></td><td><div class="cell">/Users/bosky/ship/incoming</div></td><td><div class="cell">mumbai</div></td><td><div class="cell">owner@example.com</div></td><td><div class="cell">2026-07-12T08:27:27.006819+00:00</div></td><td><div class="cell">active</div></td></tr><tr><td><div class="cell">warehouse</div></td><td><div class="cell">/Users/bosky/ship/warehouse</div></td><td><div class="cell">delhi</div></td><td><div class="cell">ops@example.com</div></td><td><div class="cell">2026-07-12T08:27:27.007196+00:00</div></td><td><div class="cell">active</div></td></tr><tr><td><div class="cell">eg1</div></td><td><div class="cell">/Users/bosky/ship/eg1</div></td><td><div class="cell">test1</div></td><td><div class="cell">a@b.com</div></td><td><div class="cell">2026-07-12T08:32:46.743359+00:00</div></td><td><div class="cell">active</div></td></tr><tr><td><div class="cell">eg2</div></td><td><div class="cell">/Users/bosky/ship/eg2</div></td><td><div class="cell">warehouse-a</div></td><td><div class="cell">b@a.com</div></td><td><div class="cell">2026-07-12T08:32:56.612725+00:00</div></td><td><div class="cell">active</div></td></tr><tr><td><div class="cell">ship.md</div></td><td><div class="cell">/Users/bosky/ship/ship.md</div></td><td><div class="cell">warehouse-a</div></td><td><div class="cell">a@b.com</div></td><td><div class="cell">2026-07-12T08:34:23.940191+00:00</div></td><td><div class="cell">active</div></td></tr><tr><td><div class="cell">eg3</div></td><td><div class="cell">/Users/bosky/ship/eg3</div></td><td><div class="cell">Office</div></td><td><div class="cell">a@b.com</div></td><td><div class="cell">2026-07-12T08:35:06.634533+00:00</div></td><td><div class="cell">active</div></td></tr><tr><td><div class="cell">eg4</div></td><td><div class="cell">/Users/bosky/ship/eg4</div></td><td><div class="cell">eg4</div></td><td><div class="cell"></div></td><td><div class="cell">2026-07-12T09:44:41.732935+00:00</div></td><td><div class="cell">active</div></td></tr><tr><td><div class="cell">untitled folder</div></td><td><div class="cell">/Users/bosky/ship/untitled folder</div></td><td><div class="cell">untitled folder</div></td><td><div class="cell"></div></td><td><div class="cell">2026-07-12T10:01:12.124364+00:00</div></td><td><div class="cell">active</div></td></tr><tr><td><div class="cell">fruits</div></td><td><div class="cell">/Users/bosky/ship/fruits</div></td><td><div class="cell">fruits</div></td><td><div class="cell"></div></td><td><div class="cell">2026-07-12T10:01:20.091111+00:00</div></td><td><div class="cell">active</div></td></tr></tbody></table></div>
+          </div>
+          <div class="panel">
+            <div class="panel-header"><h2>Locations</h2><span>8 total</span></div>
+            <div class="table-wrap"><table><thead><tr><th>name</th><th>email_endpoint</th><th>whatsapp_endpoint</th><th>call_endpoint</th><th>subscriber_count</th><th>subscribers</th></tr></thead><tbody><tr><td><div class="cell">mumbai</div></td><td><div class="cell"></div></td><td><div class="cell"></div></td><td><div class="cell"></div></td><td><div class="cell">1</div></td><td><div class="cell">[
+  {
+    &quot;email&quot;: &quot;owner@example.com&quot;,
+    &quot;whatsapp&quot;: null,
+    &quot;phone&quot;: null
+  }
+]</div></td></tr><tr><td><div class="cell">delhi</div></td><td><div class="cell"></div></td><td><div class="cell"></div></td><td><div class="cell"></div></td><td><div class="cell">1</div></td><td><div class="cell">[
+  {
+    &quot;email&quot;: &quot;ops@example.com&quot;,
+    &quot;whatsapp&quot;: null,
+    &quot;phone&quot;: null
+  }
+]</div></td></tr><tr><td><div class="cell">test1</div></td><td><div class="cell"></div></td><td><div class="cell"></div></td><td><div class="cell"></div></td><td><div class="cell">1</div></td><td><div class="cell">[
+  {
+    &quot;email&quot;: &quot;a@b.com&quot;,
+    &quot;whatsapp&quot;: null,
+    &quot;phone&quot;: null
+  }
+]</div></td></tr><tr><td><div class="cell">warehouse-a</div></td><td><div class="cell"></div></td><td><div class="cell"></div></td><td><div class="cell"></div></td><td><div class="cell">2</div></td><td><div class="cell">[
+  {
+    &quot;email&quot;: &quot;b@a.com&quot;,
+    &quot;whatsapp&quot;: null,
+    &quot;phone&quot;: null
+  },
+  {
+    &quot;email&quot;: &quot;a@b.com&quot;,
+    &quot;whatsapp&quot;: null,
+    &quot;phone&quot;: null
+  }
+]</div></td></tr><tr><td><div class="cell">Office</div></td><td><div class="cell"></div></td><td><div class="cell"></div></td><td><div class="cell"></div></td><td><div class="cell">1</div></td><td><div class="cell">[
+  {
+    &quot;email&quot;: &quot;a@b.com&quot;,
+    &quot;whatsapp&quot;: null,
+    &quot;phone&quot;: null
+  }
+]</div></td></tr><tr><td><div class="cell">eg4</div></td><td><div class="cell"></div></td><td><div class="cell"></div></td><td><div class="cell"></div></td><td><div class="cell">0</div></td><td><div class="cell">[]</div></td></tr><tr><td><div class="cell">untitled folder</div></td><td><div class="cell"></div></td><td><div class="cell"></div></td><td><div class="cell"></div></td><td><div class="cell">0</div></td><td><div class="cell">[]</div></td></tr><tr><td><div class="cell">fruits</div></td><td><div class="cell"></div></td><td><div class="cell"></div></td><td><div class="cell"></div></td><td><div class="cell">0</div></td><td><div class="cell">[]</div></td></tr></tbody></table></div>
+          </div>
+        </div>
+        
+  </div>
+</body>
+</html>

@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Inventory · ship admin</title>
+  <style>
+    :root { color-scheme: light dark; }
+    body { font-family: -apple-system, BlinkMacSystemFont, sans-serif; margin: 0; background: #0b1020; color: #e5e7eb; }
+    a { color: #7dd3fc; text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    code, pre { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+    .shell { max-width: 1400px; margin: 0 auto; padding: 24px; }
+    .nav { display: flex; gap: 16px; margin-bottom: 24px; flex-wrap: wrap; }
+    .nav a { padding: 8px 12px; border: 1px solid #334155; border-radius: 999px; background: #111827; }
+    .muted { color: #94a3b8; }
+    .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; margin: 20px 0; }
+    .stat { background: #111827; border: 1px solid #334155; border-radius: 16px; padding: 16px; }
+    .stat .label { color: #94a3b8; font-size: 13px; }
+    .stat .value { font-size: 28px; font-weight: 700; margin-top: 8px; }
+    .panel { background: #111827; border: 1px solid #334155; border-radius: 16px; padding: 18px; margin-top: 16px; overflow: hidden; }
+    .panel-header { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; }
+    .grid-two { display: grid; grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); gap: 16px; }
+    .filters { display: flex; gap: 12px; align-items: end; flex-wrap: wrap; margin-bottom: 12px; }
+    label { display: grid; gap: 6px; font-size: 14px; }
+    input, select, button { background: #020617; color: #e5e7eb; border: 1px solid #475569; border-radius: 10px; padding: 10px 12px; }
+    button { cursor: pointer; }
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; }
+    th, td { text-align: left; vertical-align: top; border-bottom: 1px solid #243041; padding: 10px; font-size: 14px; }
+    th { color: #93c5fd; position: sticky; top: 0; background: #111827; }
+    .cell { white-space: pre-wrap; word-break: break-word; max-width: 480px; }
+    .empty { color: #94a3b8; }
+    pre { white-space: pre-wrap; word-break: break-word; background: #020617; padding: 14px; border-radius: 12px; border: 1px solid #243041; }
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <nav class="nav">
+      <a href="/">Dashboard</a>
+      <a href="/inventory">Inventory</a>
+      <a href="/logs">Logs</a>
+      <a href="/config">Config</a>
+      <a href="/api/summary">API summary</a>
+    </nav>
+            <h1>Inventory index</h1>
+        <p class="muted">All indexed inventory rows from SQLite.</p>
+        <div class="panel">
+          <form method="get" action="/inventory" class="filters">
+            <label>Folder <input type="text" name="folder" value="" /></label>
+            <label>Item <input type="text" name="item" value="" /></label>
+            <button type="submit">Filter</button>
+          </form>
+          <p><strong>0</strong> row(s)</p>
+          <p class="empty">No rows.</p>
+        </div>
+        
+  </div>
+</body>
+</html>

@@ -17,6 +17,8 @@ class PackagingScriptTests(unittest.TestCase):
         self.assertIn('Uninstall ship.md.command', text)
         self.assertIn('--root', text)
         self.assertIn('pkgroot', text)
+        self.assertIn('ship-md-installer.dmg', text)
+        self.assertIn('hdiutil', text)
 
 
 if __name__ == '__main__':

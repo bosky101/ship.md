@@ -73,9 +73,15 @@ make reinstall
 Artifacts:
 - `dist/ship.md.app`
 - `dist/ship-md-installer.pkg`
+- `dist/ship-md-installer.dmg`
 - `dist/Uninstall ship.md.command`
 
 `make reinstall` will uninstall the current system app, install the freshly built package, and launch `ship.md`.
+
+To distribute a disk image installer:
+- run `make build`
+- open `dist/ship-md-installer.dmg`
+- double-click `ship-md-installer.pkg` inside the mounted image
 
 ## Commands
 

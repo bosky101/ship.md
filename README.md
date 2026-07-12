@@ -81,9 +81,10 @@ Artifacts:
 To distribute a disk image installer:
 - run `make build`
 - open `dist/ship-md-installer.dmg`
-- inside the mounted image, use `Open Installer.command` for a one-click launch
+- inside the mounted image, use `Open Installer.command` for a one-click install/reinstall
 - or double-click `ship-md-installer.pkg` directly
-- `README.txt` inside the mounted image explains install and uninstall flow
+- `README.txt` inside the mounted image explains install, reinstall, legacy receipt cleanup, and uninstall flow
+- `scripts/reinstall-ship-md.command` now prefers the DMG helper when `dist/ship-md-installer.dmg` is available
 
 ## Commands
 

@@ -26,6 +26,19 @@ class DmgPackagingTests(unittest.TestCase):
         proc = subprocess.run(['bash', '-n', str(path)], capture_output=True, text=True)
         self.assertEqual(proc.returncode, 0, proc.stderr)
 
+    def test_helper_mentions_legacy_receipt_cleanup(self):
+        helper = Path('scripts/open-installer.command').read_text()
+        self.assertIn('com.aigrantsindia.shipmd.pkg', helper)
+        self.assertIn('with administrator privileges', helper)
+
+    def test_reinstall_helper_prefers_dmg_when_available(self):
+        helper = Path('scripts/reinstall-ship-md.command').read_text()
+        self.assertIn('ship-md-installer.dmg', helper)
+        self.assertIn('Open Installer.command', helper)
+        self.assertIn('hdiutil attach', helper)
+        self.assertIn('cleanup_dmg_mounts', helper)
+        self.assertIn('awk -F', helper)
+
     def test_dmg_readme_template_exists(self):
         path = Path('assets/dmg-readme.txt')
         self.assertTrue(path.exists())

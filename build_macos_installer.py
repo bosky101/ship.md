@@ -20,6 +20,10 @@ UNINSTALLER_DIST = DIST / 'Uninstall ship.md.command'
 UNINSTALLER_PAYLOAD_PATH = PAYLOAD_ROOT / 'Applications' / 'Uninstall ship.md.command'
 APP_PAYLOAD_PATH = PAYLOAD_ROOT / 'Applications' / 'ship.md.app'
 DMG_PKG_PATH = DMG_STAGING_ROOT / PKG_PATH.name
+DMG_HELPER_SOURCE = ROOT / 'scripts' / 'open-installer.command'
+DMG_HELPER_PATH = DMG_STAGING_ROOT / 'Open Installer.command'
+DMG_README_SOURCE = ROOT / 'assets' / 'dmg-readme.txt'
+DMG_README_PATH = DMG_STAGING_ROOT / 'README.txt'
 
 
 def run(cmd: list[str]) -> None:
@@ -40,6 +44,9 @@ def prepare_pkg_payload() -> None:
 def prepare_dmg_payload() -> None:
     DMG_STAGING_ROOT.mkdir(parents=True, exist_ok=True)
     shutil.copy2(PKG_PATH, DMG_PKG_PATH)
+    shutil.copy2(DMG_HELPER_SOURCE, DMG_HELPER_PATH)
+    DMG_HELPER_PATH.chmod(0o755)
+    shutil.copy2(DMG_README_SOURCE, DMG_README_PATH)
 
 
 def build_pkg() -> None:
@@ -82,6 +89,10 @@ def main() -> int:
         raise SystemExit(f'Missing app bundle: {APP_PATH}')
     if not UNINSTALLER_SOURCE.exists():
         raise SystemExit(f'Missing uninstaller template: {UNINSTALLER_SOURCE}')
+    if not DMG_HELPER_SOURCE.exists():
+        raise SystemExit(f'Missing dmg helper template: {DMG_HELPER_SOURCE}')
+    if not DMG_README_SOURCE.exists():
+        raise SystemExit(f'Missing dmg readme template: {DMG_README_SOURCE}')
 
     prepare_pkg_payload()
     build_pkg()

@@ -81,7 +81,9 @@ Artifacts:
 To distribute a disk image installer:
 - run `make build`
 - open `dist/ship-md-installer.dmg`
-- double-click `ship-md-installer.pkg` inside the mounted image
+- inside the mounted image, use `Open Installer.command` for a one-click launch
+- or double-click `ship-md-installer.pkg` directly
+- `README.txt` inside the mounted image explains install and uninstall flow
 
 ## Commands
 

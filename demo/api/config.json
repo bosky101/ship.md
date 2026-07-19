@@ -1,0 +1,175 @@
+{
+  "root_path": "/Users/bosky/cp",
+  "support_dir": "/Users/bosky/Library/Application Support/ship-md",
+  "default_email_endpoint": null,
+  "default_whatsapp_endpoint": null,
+  "default_call_endpoint": null,
+  "vision_model": "anthropic/claude-sonnet-5",
+  "locations": {
+    "mumbai": {
+      "name": "mumbai",
+      "email_endpoint": null,
+      "whatsapp_endpoint": null,
+      "call_endpoint": null,
+      "subscribers": [
+        {
+          "email": "owner@example.com",
+          "whatsapp": null,
+          "phone": null
+        }
+      ]
+    },
+    "delhi": {
+      "name": "delhi",
+      "email_endpoint": null,
+      "whatsapp_endpoint": null,
+      "call_endpoint": null,
+      "subscribers": [
+        {
+          "email": "ops@example.com",
+          "whatsapp": null,
+          "phone": null
+        }
+      ]
+    },
+    "test1": {
+      "name": "test1",
+      "email_endpoint": null,
+      "whatsapp_endpoint": null,
+      "call_endpoint": null,
+      "subscribers": [
+        {
+          "email": "a@b.com",
+          "whatsapp": null,
+          "phone": null
+        }
+      ]
+    },
+    "warehouse-a": {
+      "name": "warehouse-a",
+      "email_endpoint": null,
+      "whatsapp_endpoint": null,
+      "call_endpoint": null,
+      "subscribers": [
+        {
+          "email": "b@a.com",
+          "whatsapp": null,
+          "phone": null
+        },
+        {
+          "email": "a@b.com",
+          "whatsapp": null,
+          "phone": null
+        }
+      ]
+    },
+    "Office": {
+      "name": "Office",
+      "email_endpoint": null,
+      "whatsapp_endpoint": null,
+      "call_endpoint": null,
+      "subscribers": [
+        {
+          "email": "a@b.com",
+          "whatsapp": null,
+          "phone": null
+        }
+      ]
+    },
+    "eg4": {
+      "name": "eg4",
+      "email_endpoint": null,
+      "whatsapp_endpoint": null,
+      "call_endpoint": null,
+      "subscribers": []
+    },
+    "untitled folder": {
+      "name": "untitled folder",
+      "email_endpoint": null,
+      "whatsapp_endpoint": null,
+      "call_endpoint": null,
+      "subscribers": []
+    },
+    "fruits": {
+      "name": "fruits",
+      "email_endpoint": null,
+      "whatsapp_endpoint": null,
+      "call_endpoint": null,
+      "subscribers": []
+    }
+  },
+  "folders": {
+    "incoming": {
+      "name": "incoming",
+      "path": "/Users/bosky/ship/incoming",
+      "location": "mumbai",
+      "owner_email": "owner@example.com",
+      "created_at": "2026-07-12T08:27:27.006819+00:00",
+      "status": "active"
+    },
+    "warehouse": {
+      "name": "warehouse",
+      "path": "/Users/bosky/ship/warehouse",
+      "location": "delhi",
+      "owner_email": "ops@example.com",
+      "created_at": "2026-07-12T08:27:27.007196+00:00",
+      "status": "active"
+    },
+    "eg1": {
+      "name": "eg1",
+      "path": "/Users/bosky/ship/eg1",
+      "location": "test1",
+      "owner_email": "a@b.com",
+      "created_at": "2026-07-12T08:32:46.743359+00:00",
+      "status": "active"
+    },
+    "eg2": {
+      "name": "eg2",
+      "path": "/Users/bosky/ship/eg2",
+      "location": "warehouse-a",
+      "owner_email": "b@a.com",
+      "created_at": "2026-07-12T08:32:56.612725+00:00",
+      "status": "active"
+    },
+    "ship.md": {
+      "name": "ship.md",
+      "path": "/Users/bosky/ship/ship.md",
+      "location": "warehouse-a",
+      "owner_email": "a@b.com",
+      "created_at": "2026-07-12T08:34:23.940191+00:00",
+      "status": "active"
+    },
+    "eg3": {
+      "name": "eg3",
+      "path": "/Users/bosky/ship/eg3",
+      "location": "Office",
+      "owner_email": "a@b.com",
+      "created_at": "2026-07-12T08:35:06.634533+00:00",
+      "status": "active"
+    },
+    "eg4": {
+      "name": "eg4",
+      "path": "/Users/bosky/ship/eg4",
+      "location": "eg4",
+      "owner_email": null,
+      "created_at": "2026-07-12T09:44:41.732935+00:00",
+      "status": "active"
+    },
+    "untitled folder": {
+      "name": "untitled folder",
+      "path": "/Users/bosky/ship/untitled folder",
+      "location": "untitled folder",
+      "owner_email": null,
+      "created_at": "2026-07-12T10:01:12.124364+00:00",
+      "status": "active"
+    },
+    "fruits": {
+      "name": "fruits",
+      "path": "/Users/bosky/ship/fruits",
+      "location": "fruits",
+      "owner_email": null,
+      "created_at": "2026-07-12T10:01:20.091111+00:00",
+      "status": "active"
+    }
+  }
+}

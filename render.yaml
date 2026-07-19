@@ -1,0 +1,19 @@
+services:
+  - type: web
+    name: ship-analytics
+    env: python
+    plan: starter
+    buildCommand: pip install -r requirements.txt
+    startCommand: python3 -m ship --root /var/data/ship --support-dir /var/data/ship-md admin --host 0.0.0.0 --port $PORT
+    healthCheckPath: /api/health
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.13.5
+      - key: SHIP_ROOT_PATH
+        value: /var/data/ship
+      - key: SHIP_SUPPORT_DIR
+        value: /var/data/ship-md
+    disk:
+      name: ship-analytics-data
+      mountPath: /var/data
+      sizeGB: 1

@@ -1,0 +1,13 @@
+{
+  "root_path": "/Users/bosky/cp",
+  "support_dir": "/Users/bosky/Library/Application Support/ship-md",
+  "vision_model": "anthropic/claude-sonnet-5",
+  "folder_count": 9,
+  "location_count": 8,
+  "subscriber_count": 6,
+  "inventory_row_count": 0,
+  "inventory_quantity_total": 0,
+  "audit_event_count": 224,
+  "latest_event_type": "service_stopped",
+  "latest_event_timestamp": "2026-07-12T10:06:47.644751+00:00"
+}

@@ -36,6 +36,18 @@ class AdminPortalTests(unittest.TestCase):
         self.service.inventory_index.reindex_file(stock, 'incoming')
         self.service.audit_logger.append('folder_registered', {'folder_name': 'incoming', 'location': 'mumbai'})
         self.service.audit_logger.append('movement_executed', {'file_name': 'stock.txt', 'final_path': str(stock)})
+        self.service.audit_logger.append('webhook_attempted', {
+            'attempt_id': 'attempt-404',
+            'tool': 'sendEmail',
+            'endpoint': 'https://hooks.example/email',
+        })
+        self.service.audit_logger.append('webhook_failed', {
+            'attempt_id': 'attempt-404',
+            'tool': 'sendEmail',
+            'endpoint': 'https://hooks.example/email',
+            'http_status': 404,
+            'response_body': 'not found',
+        })
 
         self.portal = ShipAdminPortal(self.service)
         self.server = self.portal.create_server(host='127.0.0.1', port=0)
@@ -58,15 +70,31 @@ class AdminPortalTests(unittest.TestCase):
         self.assertIn('movement_executed', logs)
         self.assertIn('<pre class="json-cell">{', logs)
         self.assertIn('\n  &quot;file_name&quot;: &quot;stock.txt&quot;', logs)
+        self.assertIn('/activity/attempt-404', logs)
+
+    def test_activity_page_links_webhook_attempt_to_4xx_detail(self):
+        activity = urlopen(self.base_url + '/activity').read().decode('utf-8')
+        detail = urlopen(self.base_url + '/activity/attempt-404').read().decode('utf-8')
+
+        self.assertIn('Webhook activity', activity)
+        self.assertIn('/activity/attempt-404', activity)
+        self.assertIn('status-client-error', activity)
+        self.assertIn('>404<', activity)
+        self.assertIn('webhook_attempted', detail)
+        self.assertIn('webhook_failed', detail)
+        self.assertIn('/logs?activity_id=attempt-404', detail)
 
     def test_json_endpoints_expose_inventory_and_logs(self):
         inventory_payload = json.loads(urlopen(self.base_url + '/api/inventory').read().decode('utf-8'))
         logs_payload = json.loads(urlopen(self.base_url + '/api/logs?event_type=movement_executed').read().decode('utf-8'))
         summary_payload = json.loads(urlopen(self.base_url + '/api/summary').read().decode('utf-8'))
+        activity_payload = json.loads(urlopen(self.base_url + '/api/activity').read().decode('utf-8'))
         self.assertEqual(inventory_payload['count'], 2)
         self.assertEqual(logs_payload['count'], 1)
         self.assertEqual(summary_payload['folder_count'], 1)
         self.assertEqual(summary_payload['inventory_quantity_total'], 14)
+        self.assertEqual(activity_payload['count'], 1)
+        self.assertEqual(activity_payload['activities'][0]['http_status'], 404)
 
 
 if __name__ == '__main__':

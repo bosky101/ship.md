@@ -32,7 +32,7 @@ def run_tray(root_path=None, support_dir=None) -> None:
             super().__init__('ship.md', title='ship.md', icon=str(tray_icon_path()), template=True, quit_button=None)
             self.menu = [
                 rumps.MenuItem('Open Folder', callback=lambda _sender: _open_in_finder(service.root_path)),
-                rumps.MenuItem('Open Config', callback=lambda _sender: _open_in_finder(service.support_dir / 'config.json')),
+                rumps.MenuItem('Open Database', callback=lambda _sender: _open_in_finder(service.support_dir / 'inventory.db')),
                 rumps.MenuItem('Contact Bosky', callback=lambda _sender: _open_url('https://x.com/boskykode')),
                 rumps.MenuItem('Quit', callback=self.quit_app),
             ]

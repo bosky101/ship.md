@@ -4,6 +4,10 @@
 
 ship.md is the macOS menu bar app name and routing document name for this project. It watches a root folder called `ship` (recommended: `~/ship`) and routes inventory files based on `ship.md` documents.
 
+The interface is intentionally agent-native: places are folders, things are files, and moving a
+file expresses the intent to move its physical counterpart. That means an agent does not need a
+proprietary logistics protocol—it can use the filesystem operations it already understands.
+
 What it does:
 - Watches a root folder called `ship`.
 - Prompts for `location` and `email` when a new direct child folder is created.
@@ -23,8 +27,54 @@ What it does:
 Recommended paths:
 - Watched root: `~/ship` (set `SHIP_ROOT_PATH=~/ship`; the legacy compatibility with `CP_ROOT_PATH` remains available)
 - Support/config: `~/ship/.ship/`
-- Audit trail: `~/ship/.ship/audit-trail.json`
-- Inventory and webhook index: `~/ship/.ship/inventory.db`
+- Config, audit trail, inventory, and webhook index: `~/ship/.ship/inventory.db`
+
+On first launch, the app copies any missing demo files into `~/ship`, then builds the
+SQLite config, inventory, and webhook tables from those files without firing webhooks.
+The audit table stays empty until activity happens after initialization. Every stored
+row is stamped with the same version as the installed macOS app.
+
+## Ask Codex to move a thing
+
+After bootstrapping the demo, you can ask Codex in plain language:
+
+> Move the Spanish jersey to the office.
+
+Codex can find the seeded `clothes/spanish-jersey.png` inventory file and perform the corresponding
+auditable move:
+
+```bash
+python3 -m ship mv ~/ship/clothes/spanish-jersey.png ~/ship/clothes/office/ \
+  --message "Move the Spanish jersey to the office"
+```
+
+And it will. ship.md records the move, resolves the nearest manifests, updates inventory state,
+and invokes any delivery or notification actions configured for the route. The same workflow can
+start from Codex, Finder, a shell `mv`, or another program that manipulates the watched filesystem.
+
+## How Codex & GPT-5.6 were used
+
+ship.md was designed and implemented with Codex powered by GPT-5.6. It was used throughout the
+project as both a coding collaborator and an operator:
+
+- Turning the filesystem-as-logistics idea into an implementation plan.
+- Inspecting and modifying the Python service, watcher, manifests, webhooks, and admin UI.
+- Writing regression tests and running them after changes.
+- Debugging the macOS app, PKG, DMG, uninstall, and reinstall flows.
+- Reviewing diffs and keeping the README aligned with the behavior of the app.
+- Operating ship.md directly—for example, moving the Spanish jersey to the office from a
+  natural-language request.
+
+The repeatable development workflow was treated as a Codex skill:
+
+1. Uninstall the currently installed macOS app.
+2. Build and reinstall the latest local version.
+3. Exercise the app and run its automated tests.
+4. Inspect the diff and draft a logical commit plan.
+5. Create the commits and push the branch.
+
+This is also the product thesis in miniature: give an agent understandable files, clear Markdown
+context, and ordinary tools, and it can operate a useful real-world workflow without a bespoke UI.
 
 ## ship.md format
 
@@ -141,8 +191,8 @@ Then open `http://127.0.0.1:8765` in a browser.
 Views:
 - Dashboard with summary counts and recent activity
 - Inventory table backed by `inventory.db`
-- Audit log viewer backed by `audit-trail.json`
-- Config viewer backed by `config.json`
+- Audit log viewer backed by the SQLite `audit_events` table
+- Config viewer backed by SQLite configuration tables
 
 JSON endpoints:
 - `/api/summary`

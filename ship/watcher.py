@@ -69,6 +69,14 @@ class EventProcessor:
     def backfill_tree(self, detected_via: str = 'backfill') -> list[dict[str, Any]]:
         events: list[dict[str, Any]] = []
         self.root_path.mkdir(parents=True, exist_ok=True)
+        missing_inventory = self.inventory_index.prune_missing_files()
+        missing_webhooks = self.webhook_index.prune_missing_files()
+        if missing_inventory or missing_webhooks:
+            events.append(self.audit_logger.append('index_reconciled', {
+                'missing_inventory_files': missing_inventory,
+                'missing_ship_files': missing_webhooks,
+                'detected_via': detected_via,
+            }))
         webhook_count = self.webhook_index.sync_tree()
         if webhook_count:
             events.append(self.audit_logger.append('webhooks_indexed', {
@@ -292,11 +300,15 @@ class EventProcessor:
         owner_email = None
         if ship_path.exists():
             try:
-                document = parse_ship_markdown(ship_path, location=path.name)
+                document = parse_ship_markdown(ship_path)
                 owner_email = document.emails[0] if document.emails else None
             except Exception:
                 owner_email = None
-        return self.config_store.register_folder(path.name, str(path), path.name, owner_email)
+                document = None
+        else:
+            document = None
+        location = document.location if document and document.location else path.name
+        return self.config_store.register_folder(path.name, str(path), location, owner_email)
 
     def _handle_zip_file(self, folder: FolderRegistration, path: Path, detected_via: str, event_kind: str) -> dict[str, Any]:
         extract_dir = path.with_suffix('')
@@ -433,14 +445,31 @@ class EventProcessor:
             for definition in self.webhook_index.applicable_to(file_path)
         ]
 
-    def process_file_deleted(self, path: Path) -> None:
+    def process_file_deleted(self, path: Path, is_directory: bool = False) -> dict[str, Any] | None:
         if self._is_support_path(path):
-            return
+            return None
+        if is_directory:
+            inventory_rows_removed = self.inventory_index.delete_under(path)
+            webhook_rows_removed = self.webhook_index.delete_under(path)
+            return self.audit_logger.append('directory_deleted', {
+                'path': str(path),
+                'inventory_rows_removed': inventory_rows_removed,
+                'webhook_rows_removed': webhook_rows_removed,
+                'detected_via': 'filesystem',
+            })
         if path.name.lower() == 'ship.md':
-            self.webhook_index.delete_file(path)
-            self.audit_logger.append('ship_removed', {'path': str(path), 'detected_via': 'filesystem'})
-        else:
-            self.inventory_index.delete_file(path)
+            webhook_rows_removed = self.webhook_index.delete_file(path)
+            return self.audit_logger.append('ship_removed', {
+                'path': str(path),
+                'webhook_rows_removed': webhook_rows_removed,
+                'detected_via': 'filesystem',
+            })
+        inventory_rows_removed = self.inventory_index.delete_file(path)
+        return self.audit_logger.append('file_deleted', {
+            'path': str(path),
+            'inventory_rows_removed': inventory_rows_removed,
+            'detected_via': 'filesystem',
+        })
 
     def _is_support_path(self, path: Path) -> bool:
         try:
@@ -585,7 +614,6 @@ def make_watchdog_handler(processor: EventProcessor):
                 processor.process_file_arrival(path, event_kind='updated')
 
         def on_deleted(self, event):
-            if not event.is_directory:
-                processor.process_file_deleted(Path(event.src_path))
+            processor.process_file_deleted(Path(event.src_path), is_directory=event.is_directory)
 
     return ShipWatchdogHandler()

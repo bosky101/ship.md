@@ -3,9 +3,10 @@ from __future__ import annotations
 import html
 import json
 import sqlite3
+from contextlib import closing
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from typing import Any
-from urllib.parse import parse_qs, urlparse
+from typing import Any, Callable
+from urllib.parse import parse_qs, quote, unquote, urlparse
 
 from .service import build_service
 
@@ -33,7 +34,7 @@ class AdminPortalDataSource:
         if clauses:
             query += ' where ' + ' and '.join(clauses)
         query += ' order by updated_at desc, folder_name asc, item_name asc'
-        with sqlite3.connect(self.service.inventory_index.db_path) as connection:
+        with closing(sqlite3.connect(self.service.inventory_index.db_path)) as connection:
             rows = connection.execute(query, params).fetchall()
         return [
             {
@@ -46,11 +47,52 @@ class AdminPortalDataSource:
             for row in rows
         ]
 
-    def audit_events(self, event_type: str | None = None, limit: int = 200) -> list[dict[str, Any]]:
+    def audit_events(
+        self,
+        event_type: str | None = None,
+        activity_id: str | None = None,
+        limit: int = 200,
+    ) -> list[dict[str, Any]]:
         events = list(reversed(self.service.audit_logger.read_all()))
         if event_type:
             events = [event for event in events if event.get('event_type') == event_type]
+        if activity_id:
+            events = [event for event in events if (event.get('payload') or {}).get('attempt_id') == activity_id]
         return events[: max(1, min(limit, 1000))]
+
+    def activity_rows(self, limit: int = 200) -> list[dict[str, Any]]:
+        activities: dict[str, dict[str, Any]] = {}
+        for event in self.service.audit_logger.read_all():
+            payload = event.get('payload') or {}
+            activity_id = payload.get('attempt_id')
+            if not activity_id:
+                continue
+            activity = activities.setdefault(activity_id, {
+                'activity_id': activity_id,
+                'started_at': event.get('timestamp'),
+                'completed_at': None,
+                'event_count': 0,
+                'tool': payload.get('tool') or ('ship.md webhook' if payload.get('source_file') else None),
+                'endpoint': payload.get('endpoint'),
+                'http_status': None,
+                'outcome': 'pending',
+            })
+            activity['event_count'] += 1
+            activity['endpoint'] = payload.get('endpoint') or activity['endpoint']
+            activity['tool'] = payload.get('tool') or activity['tool']
+            if event.get('event_type') in {'webhook_succeeded', 'webhook_failed'}:
+                status = payload.get('http_status')
+                activity['completed_at'] = event.get('timestamp')
+                activity['http_status'] = status
+                activity['outcome'] = _http_outcome(status, event.get('event_type'))
+        rows = sorted(activities.values(), key=lambda item: item.get('started_at') or '', reverse=True)
+        return rows[: max(1, min(limit, 1000))]
+
+    def activity_events(self, activity_id: str) -> list[dict[str, Any]]:
+        return [
+            event for event in self.service.audit_logger.read_all()
+            if (event.get('payload') or {}).get('attempt_id') == activity_id
+        ]
 
     def summary(self) -> dict[str, Any]:
         config = self.config()
@@ -96,8 +138,18 @@ class ShipAdminPortal:
                     return self._send_html(portal.render_inventory(folder=folder, item=item))
                 if parsed.path == '/logs':
                     event_type = _first(query, 'event_type')
+                    activity_id = _first(query, 'activity_id')
                     limit = _int_param(query, 'limit', 200)
-                    return self._send_html(portal.render_logs(event_type=event_type, limit=limit))
+                    return self._send_html(portal.render_logs(event_type=event_type, activity_id=activity_id, limit=limit))
+                if parsed.path == '/activity':
+                    limit = _int_param(query, 'limit', 200)
+                    return self._send_html(portal.render_activity(limit=limit))
+                if parsed.path.startswith('/activity/'):
+                    activity_id = unquote(parsed.path.removeprefix('/activity/'))
+                    events = portal.data.activity_events(activity_id)
+                    if not events:
+                        return self._send_html(portal.render_not_found(parsed.path), status=404)
+                    return self._send_html(portal.render_activity_detail(activity_id, events))
                 if parsed.path == '/config':
                     return self._send_html(portal.render_config())
                 if parsed.path == '/api/health':
@@ -111,9 +163,14 @@ class ShipAdminPortal:
                     return self._send_json({'rows': rows, 'count': len(rows)})
                 if parsed.path == '/api/logs':
                     event_type = _first(query, 'event_type')
+                    activity_id = _first(query, 'activity_id')
                     limit = _int_param(query, 'limit', 200)
-                    events = portal.data.audit_events(event_type=event_type, limit=limit)
+                    events = portal.data.audit_events(event_type=event_type, activity_id=activity_id, limit=limit)
                     return self._send_json({'events': events, 'count': len(events)})
+                if parsed.path == '/api/activity':
+                    limit = _int_param(query, 'limit', 200)
+                    rows = portal.data.activity_rows(limit=limit)
+                    return self._send_json({'activities': rows, 'count': len(rows)})
                 if parsed.path == '/api/config':
                     return self._send_json(portal.service.config_store.all().to_dict())
                 return self._send_html(portal.render_not_found(parsed.path), status=404)
@@ -210,15 +267,16 @@ class ShipAdminPortal:
         '''
         return _page('Inventory', body)
 
-    def render_logs(self, event_type: str | None = None, limit: int = 200) -> str:
-        events = self.data.audit_events(event_type=event_type, limit=limit)
+    def render_logs(self, event_type: str | None = None, activity_id: str | None = None, limit: int = 200) -> str:
+        events = self.data.audit_events(event_type=event_type, activity_id=activity_id, limit=limit)
         known_types = sorted({event.get('event_type') for event in self.service.audit_logger.read_all() if event.get('event_type')})
         options = ['<option value="">All</option>']
         for value in known_types:
             selected = ' selected' if value == event_type else ''
             options.append(f'<option value="{_escape(value)}"{selected}>{_escape(value)}</option>')
         body = f'''        <h1>Audit logs</h1>
-        <p class="muted">Most recent events first. Backed by <code>audit-trail.json</code>.</p>
+        <p class="muted">Most recent events first. Backed by the SQLite <code>audit_events</code> table.</p>
+        {f'<p>Activity filter: {_activity_link(activity_id)}</p>' if activity_id else ''}
         <div class="panel">
           <form method="get" action="/logs" class="filters">
             <label>Event type
@@ -233,6 +291,46 @@ class ShipAdminPortal:
         '''
         return _page('Logs', body)
 
+    def render_activity(self, limit: int = 200) -> str:
+        rows = self.data.activity_rows(limit=limit)
+        body = f'''        <h1>Webhook activity</h1>
+        <p class="muted">Correlated webhook attempts and outcomes, including HTTP 2xx, 4xx, and 5xx responses.</p>
+        <div class="panel">
+          <form method="get" action="/activity" class="filters">
+            <label>Limit <input type="number" name="limit" min="1" max="1000" value="{limit}" /></label>
+            <button type="submit">Apply</button>
+          </form>
+          <p><strong>{len(rows)}</strong> activity record(s)</p>
+          {_render_table(
+              rows,
+              ['started_at', 'activity_id', 'tool', 'endpoint', 'http_status', 'outcome', 'event_count'],
+              cell_renderers={
+                  'activity_id': lambda value, _row: _activity_link(value),
+                  'http_status': lambda value, row: _status_badge(value, row.get('outcome')),
+                  'outcome': lambda value, _row: _status_badge(None, value),
+              },
+          )}
+        </div>
+        '''
+        return _page('Activity', body)
+
+    def render_activity_detail(self, activity_id: str, events: list[dict[str, Any]]) -> str:
+        outcome_event = next(
+            (event for event in reversed(events) if event.get('event_type') in {'webhook_succeeded', 'webhook_failed'}),
+            None,
+        )
+        payload = (outcome_event or events[-1]).get('payload') or {}
+        outcome = _http_outcome(payload.get('http_status'), (outcome_event or {}).get('event_type'))
+        body = f'''        <h1>Webhook activity</h1>
+        <p><code>{_escape(activity_id)}</code> {_status_badge(payload.get('http_status'), outcome)}</p>
+        <p><a href="/logs?activity_id={quote(activity_id, safe='')}">View these entries in Logs</a></p>
+        <div class="panel">
+          <h2>Related log entries</h2>
+          {_render_event_table(events, include_payload=True)}
+        </div>
+        '''
+        return _page('Activity detail', body)
+
     def render_config(self) -> str:
         config = self.service.config_store.all()
         folders = [folder.to_dict() for folder in config.folders.values()]
@@ -242,7 +340,7 @@ class ShipAdminPortal:
             item['subscriber_count'] = len(location.subscribers)
             locations.append(item)
         body = f'''        <h1>Configuration</h1>
-        <p class="muted">Current watcher configuration loaded from <code>config.json</code>.</p>
+        <p class="muted">Current watcher configuration loaded from SQLite.</p>
         <div class="panel">
           <h2>App config</h2>
           <pre>{_escape(json.dumps({
@@ -277,7 +375,11 @@ def run_admin_portal(root_path=None, support_dir=None, host: str = '127.0.0.1', 
     portal.serve(host=host, port=port)
 
 
-def _render_table(rows: list[dict[str, Any]], columns: list[str]) -> str:
+def _render_table(
+    rows: list[dict[str, Any]],
+    columns: list[str],
+    cell_renderers: dict[str, Callable[[Any, dict[str, Any]], str]] | None = None,
+) -> str:
     if not rows:
         return '<p class="empty">No rows.</p>'
     headers = ''.join(f'<th>{_escape(column)}</th>' for column in columns)
@@ -286,7 +388,10 @@ def _render_table(rows: list[dict[str, Any]], columns: list[str]) -> str:
         cells = []
         for column in columns:
             value = row.get(column)
-            if isinstance(value, (dict, list)):
+            renderer = (cell_renderers or {}).get(column)
+            if renderer is not None:
+                cells.append(f'<td>{renderer(value, row)}</td>')
+            elif isinstance(value, (dict, list)):
                 formatted = json.dumps(value, indent=2, ensure_ascii=False)
                 cells.append(f'<td><pre class="json-cell">{_escape(formatted)}</pre></td>')
             else:
@@ -302,12 +407,17 @@ def _render_event_table(events: list[dict[str, Any]], include_payload: bool = Fa
             'timestamp': event.get('timestamp'),
             'event_type': event.get('event_type'),
             'event_id': event.get('event_id'),
+            'activity': (event.get('payload') or {}).get('attempt_id'),
         }
         if include_payload:
             row['payload'] = event.get('payload')
         rows.append(row)
-    columns = ['timestamp', 'event_type', 'event_id'] + (['payload'] if include_payload else [])
-    return _render_table(rows, columns)
+    columns = ['timestamp', 'event_type', 'event_id', 'activity'] + (['payload'] if include_payload else [])
+    return _render_table(
+        rows,
+        columns,
+        cell_renderers={'activity': lambda value, _row: _activity_link(value) if value else ''},
+    )
 
 
 def _page(title: str, body: str) -> str:
@@ -357,6 +467,11 @@ def _page(title: str, body: str) -> str:
       font-size: 12px;
       line-height: 1.5;
     }}
+    .status {{ display: inline-block; padding: 3px 8px; border-radius: 999px; font-weight: 700; white-space: nowrap; }}
+    .status-success {{ color: #86efac; background: #14532d; }}
+    .status-client-error {{ color: #fde68a; background: #78350f; }}
+    .status-server-error, .status-error {{ color: #fecaca; background: #7f1d1d; }}
+    .status-pending {{ color: #cbd5e1; background: #334155; }}
     .empty {{ color: #94a3b8; }}
     pre {{ white-space: pre-wrap; word-break: break-word; background: #020617; padding: 14px; border-radius: 12px; border: 1px solid #243041; }}
   </style>
@@ -366,6 +481,7 @@ def _page(title: str, body: str) -> str:
     <nav class="nav">
       <a href="/">Dashboard</a>
       <a href="/inventory">Inventory</a>
+      <a href="/activity">Activity</a>
       <a href="/logs">Logs</a>
       <a href="/config">Config</a>
       <a href="/api/summary">API summary</a>
@@ -379,6 +495,31 @@ def _page(title: str, body: str) -> str:
 
 def _stat_card(title: str, value: Any) -> str:
     return f'<div class="stat"><div class="label">{_escape(title)}</div><div class="value">{_escape(str(value))}</div></div>'
+
+
+def _activity_link(activity_id: Any) -> str:
+    value = str(activity_id)
+    href = quote(value, safe='')
+    return f'<a href="/activity/{href}"><code>{_escape(value)}</code></a>'
+
+
+def _http_outcome(status: Any, event_type: str | None = None) -> str:
+    if isinstance(status, int):
+        if 200 <= status < 300:
+            return 'success'
+        if 400 <= status < 500:
+            return 'client-error'
+        if status >= 500:
+            return 'server-error'
+    if event_type == 'webhook_failed':
+        return 'error'
+    return 'pending'
+
+
+def _status_badge(status: Any, outcome: str | None) -> str:
+    normalized = (outcome or _http_outcome(status)).replace('_', '-').replace(' ', '-')
+    label = str(status) if status is not None else normalized
+    return f'<span class="status status-{_escape(normalized)}">{_escape(label)}</span>'
 
 
 def _escape(value: str) -> str:

@@ -19,3 +19,11 @@ def app_icon_png_path() -> Path:
 
 def tray_icon_path() -> Path:
     return package_assets_dir() / 'trayTemplate.png'
+
+
+def spanish_jersey_seed_path() -> Path:
+    return package_assets_dir() / 'spanish-jersey.txt'
+
+
+def demo_seed_archive_path() -> Path:
+    return package_assets_dir() / 'demo-seed.zip'

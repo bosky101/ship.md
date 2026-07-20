@@ -5,11 +5,13 @@ import shutil
 import tempfile
 import unittest
 import zipfile
+from contextlib import closing
 from pathlib import Path
 from unittest import mock
 
 from ship.service import ShipService, build_service, default_paths
 from ship.shipfile import parse_ship_markdown
+from ship.version import APP_VERSION
 
 
 class StubPromptProvider:
@@ -170,8 +172,46 @@ class ShipWatcherTests(unittest.TestCase):
         self.assertIn('- location: incoming', contents)
         self.assertIn('- area: Incoming Area', contents)
         self.assertIn('- google_pin: https://maps.google.com/?q=incoming', contents)
-        self.assertIn('- area: Incoming Area', contents)
-        self.assertIn('- google_pin: https://maps.google.com/?q=incoming', contents)
+
+    def test_bootstrap_seeds_spanish_jersey_without_overwriting_it(self):
+        jersey = self.root / 'spanish-jersey.txt'
+        self.assertEqual(jersey.read_text(encoding='utf-8'), 'Spanish jersey\n')
+
+        jersey.write_text('user-owned jersey\n', encoding='utf-8')
+        self.service.bootstrap()
+
+        self.assertEqual(jersey.read_text(encoding='utf-8'), 'user-owned jersey\n')
+
+    def test_first_bootstrap_builds_versioned_sqlite_from_files_without_audit_or_json(self):
+        fresh_root = Path(self.tmp.name) / 'fresh-root'
+        fresh_support = fresh_root / '.ship'
+        stock_dir = fresh_root / 'warehouse'
+        stock_dir.mkdir(parents=True)
+        (fresh_root / 'ship.md').write_text(
+            '## Webhook\n- url: https://hooks.example/root\n', encoding='utf-8'
+        )
+        (stock_dir / 'ship.md').write_text(
+            '# Warehouse\n\n## Context\n- location: delhi\n', encoding='utf-8'
+        )
+        stock = stock_dir / 'stock.txt'
+        stock.write_text('4 boxes\n', encoding='utf-8')
+
+        service = ShipService(fresh_root, fresh_support, prompt_provider=self.prompt)
+        service.bootstrap()
+
+        self.assertFalse((fresh_support / 'config.json').exists())
+        self.assertFalse((fresh_support / 'audit-trail.json').exists())
+        self.assertEqual(service.audit_logger.read_all(), [])
+        self.assertEqual(service.config_store.get_folder('warehouse').path, str(stock_dir))
+        self.assertEqual(service.config_store.get_folder('warehouse').location, 'delhi')
+        self.assertEqual(service.inventory_index.rows_for_file(stock), [{'item_name': 'boxes', 'quantity': 4}])
+        self.assertEqual(len(service.webhook_index.applicable_to(stock)), 1)
+
+        with closing(sqlite3.connect(fresh_support / 'inventory.db')) as connection:
+            versioned_tables = ['app_config', 'folders', 'locations', 'inventory_index', 'webhooks']
+            for table in versioned_tables:
+                versions = {row[0] for row in connection.execute(f'select app_version from {table}')}
+                self.assertEqual(versions, {APP_VERSION}, table)
 
     def test_process_directory_created_preserves_existing_ship_md_and_adds_context(self):
         incoming = self.root / 'incoming'
@@ -373,6 +413,50 @@ class ShipWatcherTests(unittest.TestCase):
             self.fetch_inventory_rows(),
             [('warehouse', 'apples', 10, str(destination))],
         )
+
+    def test_deleted_file_is_removed_from_inventory_and_audited(self):
+        incoming = self.register_folder('incoming')
+        inventory_file = incoming / 'stock.txt'
+        inventory_file.write_text('8 oranges', encoding='utf-8')
+        self.service.processor.process_file_arrival(inventory_file)
+        inventory_file.unlink()
+
+        event = self.service.processor.process_file_deleted(inventory_file)
+
+        self.assertEqual(self.fetch_inventory_rows(), [])
+        self.assertEqual(event['event_type'], 'file_deleted')
+        self.assertEqual(event['payload']['inventory_rows_removed'], 1)
+
+    def test_backfill_prunes_inventory_for_deletions_missed_while_stopped(self):
+        incoming = self.register_folder('incoming')
+        inventory_file = incoming / 'stock.txt'
+        inventory_file.write_text('5 pears', encoding='utf-8')
+        self.service.inventory_index.reindex_file(inventory_file, 'incoming')
+        inventory_file.unlink()
+
+        events = self.service.backfill_existing_state()
+
+        self.assertEqual(self.fetch_inventory_rows(), [])
+        reconciled = [event for event in events if event['event_type'] == 'index_reconciled']
+        self.assertEqual(reconciled[-1]['payload']['missing_inventory_files'], [str(inventory_file)])
+
+    def test_deleted_directory_removes_all_nested_inventory_rows(self):
+        incoming = self.register_folder('incoming')
+        nested = incoming / 'nested'
+        nested.mkdir()
+        first = nested / 'first.txt'
+        second = nested / 'second.txt'
+        first.write_text('2 hats', encoding='utf-8')
+        second.write_text('3 scarves', encoding='utf-8')
+        self.service.inventory_index.reindex_file(first, 'incoming')
+        self.service.inventory_index.reindex_file(second, 'incoming')
+        shutil.rmtree(nested)
+
+        event = self.service.processor.process_file_deleted(nested, is_directory=True)
+
+        self.assertEqual(self.fetch_inventory_rows(), [])
+        self.assertEqual(event['event_type'], 'directory_deleted')
+        self.assertEqual(event['payload']['inventory_rows_removed'], 2)
 
     def test_live_event_calls_hierarchical_webhooks_parent_first(self):
         root_ship = self.root / 'ship.md'

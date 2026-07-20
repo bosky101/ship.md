@@ -6,6 +6,7 @@ from contextlib import closing
 from pathlib import Path
 
 from .models import utc_now_iso
+from .version import APP_VERSION
 
 TEXT_EXTENSIONS = {'.txt', '.md', '.csv', '.log', '.rtf'}
 QUANTITY_RE = re.compile(r'(?<!\d)(\d+)\s+([a-zA-Z][a-zA-Z0-9_-]*)')
@@ -27,10 +28,17 @@ class InventoryIndex:
                     quantity integer not null,
                     source_file text not null,
                     updated_at text not null,
+                    app_version text not null,
                     primary key (source_file, item_name)
                 )
                 """
             )
+            columns = {row[1] for row in connection.execute('pragma table_info(inventory_index)')}
+            if 'app_version' not in columns:
+                version = APP_VERSION.replace("'", "''")
+                connection.execute(
+                    f"alter table inventory_index add column app_version text not null default '{version}'"
+                )
             connection.execute(
                 'create index if not exists idx_inventory_folder_item on inventory_index(folder_name, item_name)'
             )
@@ -46,16 +54,50 @@ class InventoryIndex:
             connection.execute('delete from inventory_index where source_file = ?', (str(file_path),))
             for item_name, quantity in quantities:
                 connection.execute(
-                    'insert into inventory_index(folder_name, item_name, quantity, source_file, updated_at) values (?, ?, ?, ?, ?)',
-                    (folder_name, item_name, quantity, str(file_path), utc_now_iso()),
+                    'insert into inventory_index(folder_name, item_name, quantity, source_file, updated_at, app_version) values (?, ?, ?, ?, ?, ?)',
+                    (folder_name, item_name, quantity, str(file_path), utc_now_iso(), APP_VERSION),
                 )
             connection.commit()
         return quantities
 
-    def delete_file(self, file_path: Path) -> None:
+    def clear(self) -> None:
         with closing(sqlite3.connect(self.db_path)) as connection:
-            connection.execute('delete from inventory_index where source_file = ?', (str(file_path),))
+            connection.execute('delete from inventory_index')
             connection.commit()
+
+    def delete_file(self, file_path: Path) -> int:
+        with closing(sqlite3.connect(self.db_path)) as connection:
+            cursor = connection.execute('delete from inventory_index where source_file = ?', (str(file_path),))
+            connection.commit()
+            return cursor.rowcount
+
+    def delete_under(self, directory: Path) -> int:
+        prefix = str(directory).rstrip('/') + '/'
+        with closing(sqlite3.connect(self.db_path)) as connection:
+            sources = [
+                row[0]
+                for row in connection.execute('select distinct source_file from inventory_index')
+                if row[0].startswith(prefix)
+            ]
+            removed = self._delete_sources(connection, sources)
+            connection.commit()
+        return removed
+
+    def prune_missing_files(self) -> list[str]:
+        with closing(sqlite3.connect(self.db_path)) as connection:
+            sources = [row[0] for row in connection.execute('select distinct source_file from inventory_index')]
+            missing = [source for source in sources if not Path(source).is_file()]
+            self._delete_sources(connection, missing)
+            connection.commit()
+        return missing
+
+    @staticmethod
+    def _delete_sources(connection, sources: list[str]) -> int:
+        removed = 0
+        for source in sources:
+            cursor = connection.execute('delete from inventory_index where source_file = ?', (source,))
+            removed += cursor.rowcount
+        return removed
 
     def rows_for_file(self, file_path: Path) -> list[dict[str, int | str]]:
         with closing(sqlite3.connect(self.db_path)) as connection:

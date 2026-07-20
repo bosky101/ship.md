@@ -1,17 +1,20 @@
 from __future__ import annotations
 
 import os
+import shutil
 import time
+import zipfile
 from pathlib import Path
 
 from .audit import AuditLogger
+from .assets import demo_seed_archive_path, spanish_jersey_seed_path
 from .config_store import ConfigStore
 from .dialogs import MacPromptProvider
 from .inference import InventoryInferenceClient
 from .inventory import InventoryIndex
 from .models import AppConfig
 from .tools import MovementToolExecutor
-from .watcher import EventProcessor, make_watchdog_handler
+from .watcher import EventProcessor, folder_name_from_path, make_watchdog_handler
 from .webhooks import WebhookExecutor, WebhookIndex
 
 
@@ -30,10 +33,13 @@ class ShipService:
         self.root_path = root_path
         self.support_dir = support_dir
         self.prompt_provider = prompt_provider or MacPromptProvider()
-        self.config_store = ConfigStore(support_dir / 'config.json', default_config)
-        self.audit_logger = AuditLogger(support_dir / 'audit-trail.json')
-        self.inventory_index = InventoryIndex(support_dir / 'inventory.db')
-        self.webhook_index = WebhookIndex(support_dir / 'inventory.db', root_path)
+        database_path = support_dir / 'inventory.db'
+        self.config_store = ConfigStore(database_path, default_config)
+        self._needs_initial_index = not self.config_store.has_config()
+        self._initialized_this_bootstrap = False
+        self.audit_logger = AuditLogger(database_path)
+        self.inventory_index = InventoryIndex(database_path)
+        self.webhook_index = WebhookIndex(database_path, root_path)
         self.inference_client = InventoryInferenceClient(model=default_config.vision_model)
         self.tool_executor = MovementToolExecutor(
             prompt_provider=self.prompt_provider,
@@ -59,7 +65,51 @@ class ShipService:
         config.support_dir = str(self.support_dir)
         self.root_path.mkdir(parents=True, exist_ok=True)
         self.support_dir.mkdir(parents=True, exist_ok=True)
-        return self.config_store.save(config)
+        self._ensure_seed_files()
+        config = self.config_store.save(config)
+        self._initialized_this_bootstrap = self._needs_initial_index
+        if self._needs_initial_index:
+            self._initialize_database_from_filesystem()
+            self._needs_initial_index = False
+            config = self.config_store.load()
+        return config
+
+    def _ensure_seed_files(self) -> None:
+        if self.root_path.resolve() == Path('~/ship').expanduser().resolve():
+            archive_path = demo_seed_archive_path()
+            if archive_path.is_file():
+                with zipfile.ZipFile(archive_path) as archive:
+                    for info in archive.infolist():
+                        member = Path(info.filename)
+                        if info.is_dir() or member.is_absolute() or '..' in member.parts:
+                            continue
+                        destination = self.root_path / member
+                        if destination.exists():
+                            continue
+                        destination.parent.mkdir(parents=True, exist_ok=True)
+                        with archive.open(info) as source, destination.open('wb') as target:
+                            shutil.copyfileobj(source, target)
+        destination = self.root_path / 'spanish-jersey.txt'
+        source = spanish_jersey_seed_path()
+        if not destination.exists() and source.is_file():
+            shutil.copyfile(source, destination)
+
+    def _initialize_database_from_filesystem(self) -> None:
+        """Build canonical runtime state without generating events or invoking actions."""
+        self.inventory_index.clear()
+        self.webhook_index.clear()
+        for child in sorted(self.root_path.iterdir()):
+            if child.is_dir() and not child.name.startswith('.'):
+                self.processor._auto_register_folder(child)
+        for path in sorted(self.root_path.rglob('*')):
+            if not path.is_file() or path.name.startswith('.') or self.processor._is_support_path(path):
+                continue
+            if path.name.lower() == 'ship.md':
+                self.webhook_index.reindex_file(path)
+                continue
+            folder_name = folder_name_from_path(self.root_path, path)
+            if folder_name is not None:
+                self.inventory_index.reindex_file(path, folder_name)
 
     def backfill_existing_state(self) -> list[dict]:
         return self.processor.backfill_tree()
@@ -69,14 +119,19 @@ class ShipService:
 
     def start(self) -> None:
         self.bootstrap()
-        self.backfill_existing_state()
+        initial_start = self._initialized_this_bootstrap
+        if not initial_start:
+            self.backfill_existing_state()
         from watchdog.observers import Observer
         handler = make_watchdog_handler(self.processor)
         observer = Observer()
         observer.schedule(handler, str(self.root_path), recursive=True)
         observer.start()
         self.observer = observer
-        self.audit_logger.append('service_started', {'root_path': str(self.root_path), 'support_dir': str(self.support_dir)})
+        if not initial_start:
+            self.audit_logger.append('service_started', {
+                'root_path': str(self.root_path), 'support_dir': str(self.support_dir)
+            })
 
     def stop(self) -> None:
         if self.observer is not None:

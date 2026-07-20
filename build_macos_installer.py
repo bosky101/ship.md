@@ -6,6 +6,9 @@ import subprocess
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
+version_scope = {}
+exec((ROOT / 'ship' / 'version.py').read_text(encoding='utf-8'), version_scope)
+APP_VERSION = version_scope['APP_VERSION']
 PYTHON = shutil.which('python3') or 'python3'
 DIST = ROOT / 'dist'
 BUILD = ROOT / 'build'
@@ -57,7 +60,7 @@ def build_pkg() -> None:
         '--root', str(PAYLOAD_ROOT),
         '--install-location', '/',
         '--identifier', 'com.boskykode.shipmd.pkg',
-        '--version', '0.1.0',
+        '--version', APP_VERSION,
         str(PKG_PATH),
     ])
 

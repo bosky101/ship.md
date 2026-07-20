@@ -13,6 +13,7 @@ from urllib import error, request
 
 from .audit import AuditLogger
 from .models import utc_now_iso
+from .version import APP_VERSION
 
 ENV_RE = re.compile(r'\$\{([A-Za-z_][A-Za-z0-9_]*)\}')
 TEMPLATE_RE = re.compile(r'\{\{\s*([^{}]+?)\s*\}\}')
@@ -42,6 +43,7 @@ class WebhookDefinition:
             json.dumps(self.params),
             json.dumps(self.context),
             utc_now_iso(),
+            APP_VERSION,
         )
 
 
@@ -146,10 +148,17 @@ class WebhookIndex:
                     params_json text not null,
                     context_json text not null,
                     updated_at text not null,
+                    app_version text not null,
                     primary key (source_file, position)
                 )
                 """
             )
+            columns = {row[1] for row in connection.execute('pragma table_info(webhooks)')}
+            if 'app_version' not in columns:
+                version = APP_VERSION.replace("'", "''")
+                connection.execute(
+                    f"alter table webhooks add column app_version text not null default '{version}'"
+                )
             connection.execute('create index if not exists idx_webhooks_folder on webhooks(folder_path, hierarchy_depth)')
             connection.commit()
 
@@ -174,18 +183,52 @@ class WebhookIndex:
                 """
                 insert into webhooks(
                     source_file, position, folder_path, hierarchy_depth, url, method,
-                    headers_json, params_json, context_json, updated_at
-                ) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    headers_json, params_json, context_json, updated_at, app_version
+                ) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 [definition.to_row() for definition in definitions],
             )
             connection.commit()
         return len(definitions)
 
-    def delete_file(self, path: Path) -> None:
+    def clear(self) -> None:
         with closing(sqlite3.connect(self.db_path)) as connection:
-            connection.execute('delete from webhooks where source_file = ?', (str(path),))
+            connection.execute('delete from webhooks')
             connection.commit()
+
+    def delete_file(self, path: Path) -> int:
+        with closing(sqlite3.connect(self.db_path)) as connection:
+            cursor = connection.execute('delete from webhooks where source_file = ?', (str(path),))
+            connection.commit()
+            return cursor.rowcount
+
+    def delete_under(self, directory: Path) -> int:
+        prefix = str(directory).rstrip('/') + '/'
+        with closing(sqlite3.connect(self.db_path)) as connection:
+            sources = [
+                row[0]
+                for row in connection.execute('select distinct source_file from webhooks')
+                if row[0].startswith(prefix)
+            ]
+            removed = self._delete_sources(connection, sources)
+            connection.commit()
+        return removed
+
+    def prune_missing_files(self) -> list[str]:
+        with closing(sqlite3.connect(self.db_path)) as connection:
+            sources = [row[0] for row in connection.execute('select distinct source_file from webhooks')]
+            missing = [source for source in sources if not Path(source).is_file()]
+            self._delete_sources(connection, missing)
+            connection.commit()
+        return missing
+
+    @staticmethod
+    def _delete_sources(connection, sources: list[str]) -> int:
+        removed = 0
+        for source in sources:
+            cursor = connection.execute('delete from webhooks where source_file = ?', (source,))
+            removed += cursor.rowcount
+        return removed
 
     def applicable_to(self, event_path: Path) -> list[WebhookDefinition]:
         event_path = Path(event_path).expanduser().resolve()

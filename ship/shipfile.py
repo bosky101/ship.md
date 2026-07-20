@@ -54,6 +54,7 @@ def parse_ship_markdown(path: Path, location: str | None = None) -> ShipDocument
     emails: list[str] = []
     whatsapps: list[str] = []
     calls: list[str] = []
+    detected_location: str | None = None
     section: str | None = None
 
     for raw_line in raw_text.splitlines():
@@ -65,11 +66,17 @@ def parse_ship_markdown(path: Path, location: str | None = None) -> ShipDocument
                 section = 'inventory'
             elif 'contact' in header:
                 section = 'contacts'
+            elif 'context' in header:
+                section = 'context'
             else:
                 section = None
             continue
         if not line:
             continue
+        if section == 'context' and line.lstrip('-').strip().lower().startswith('location:'):
+            value = line.lstrip('-').strip().split(':', 1)[1].strip()
+            if value:
+                detected_location = value
         if section == 'inventory' and (line.startswith('-') or line.startswith('*')):
             inventory_items.append(line[1:].strip())
             continue
@@ -87,7 +94,7 @@ def parse_ship_markdown(path: Path, location: str | None = None) -> ShipDocument
     return ShipDocument(
         path=str(path),
         folder_name=path.parent.name,
-        location=location,
+        location=location or detected_location,
         inventory_items=dedupe(inventory_items),
         emails=dedupe(emails),
         whatsapps=dedupe([value.strip() for value in whatsapps]),

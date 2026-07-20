@@ -1,6 +1,6 @@
 # ship.md tray inventory watcher
 
-![ship cover](cover.png)
+![ship cover](slide.png)
 
 ship.md is the macOS menu bar app name and routing document name for this project. It watches a root folder called `ship` (recommended: `~/ship`) and routes inventory files based on `ship.md` documents.
 

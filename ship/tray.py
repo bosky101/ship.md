@@ -15,6 +15,10 @@ def _open_in_finder(path: Path) -> None:
         subprocess.run(['open', '-R', str(resolved)], check=False)
 
 
+def _open_url(url: str) -> None:
+    subprocess.run(['open', url], check=False)
+
+
 def run_tray(root_path=None, support_dir=None) -> None:
     try:
         import rumps
@@ -29,6 +33,7 @@ def run_tray(root_path=None, support_dir=None) -> None:
             self.menu = [
                 rumps.MenuItem('Open Folder', callback=lambda _sender: _open_in_finder(service.root_path)),
                 rumps.MenuItem('Open Config', callback=lambda _sender: _open_in_finder(service.support_dir / 'config.json')),
+                rumps.MenuItem('Contact Bosky', callback=lambda _sender: _open_url('https://x.com/boskykode')),
                 rumps.MenuItem('Quit', callback=self.quit_app),
             ]
 

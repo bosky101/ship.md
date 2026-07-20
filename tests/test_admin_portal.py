@@ -56,6 +56,8 @@ class AdminPortalTests(unittest.TestCase):
         self.assertIn('ship.md admin portal', dashboard)
         self.assertIn('apples', inventory)
         self.assertIn('movement_executed', logs)
+        self.assertIn('<pre class="json-cell">{', logs)
+        self.assertIn('\n  &quot;file_name&quot;: &quot;stock.txt&quot;', logs)
 
     def test_json_endpoints_expose_inventory_and_logs(self):
         inventory_payload = json.loads(urlopen(self.base_url + '/api/inventory').read().decode('utf-8'))

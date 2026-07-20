@@ -287,8 +287,10 @@ def _render_table(rows: list[dict[str, Any]], columns: list[str]) -> str:
         for column in columns:
             value = row.get(column)
             if isinstance(value, (dict, list)):
-                value = json.dumps(value, indent=2)
-            cells.append(f'<td><div class="cell">{_escape(str(value) if value is not None else "")}</div></td>')
+                formatted = json.dumps(value, indent=2, ensure_ascii=False)
+                cells.append(f'<td><pre class="json-cell">{_escape(formatted)}</pre></td>')
+            else:
+                cells.append(f'<td><div class="cell">{_escape(str(value) if value is not None else "")}</div></td>')
         body_rows.append('<tr>' + ''.join(cells) + '</tr>')
     return '<div class="table-wrap"><table><thead><tr>' + headers + '</tr></thead><tbody>' + ''.join(body_rows) + '</tbody></table></div>'
 
@@ -341,6 +343,20 @@ def _page(title: str, body: str) -> str:
     th, td {{ text-align: left; vertical-align: top; border-bottom: 1px solid #243041; padding: 10px; font-size: 14px; }}
     th {{ color: #93c5fd; position: sticky; top: 0; background: #111827; }}
     .cell {{ white-space: pre-wrap; word-break: break-word; max-width: 480px; }}
+    .json-cell {{
+      box-sizing: border-box;
+      width: max-content;
+      min-width: 320px;
+      max-width: min(720px, 70vw);
+      max-height: 560px;
+      margin: 0;
+      overflow: auto;
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+      tab-size: 2;
+      font-size: 12px;
+      line-height: 1.5;
+    }}
     .empty {{ color: #94a3b8; }}
     pre {{ white-space: pre-wrap; word-break: break-word; background: #020617; padding: 14px; border-radius: 12px; border: 1px solid #243041; }}
   </style>

@@ -6,6 +6,8 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
+from ship.audit import AuditLogger
+from ship.models import LocationConfig
 from ship.tools import MovementToolExecutor
 
 
@@ -76,6 +78,43 @@ class MovementToolExecutorTests(unittest.TestCase):
         self.assertEqual(result[0]['status'], 200)
         self.assertEqual(result[0]['order_id'], 'delivery_abc')
         self.assertEqual(result[0]['external_order_id'], 'merchant_order_12345')
+
+    def test_webhook_success_logs_attempt_and_success(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            audit_logger = AuditLogger(Path(tmp) / 'audit.json')
+            executor = MovementToolExecutor(timeout=0.1, audit_logger=audit_logger)
+            location = LocationConfig(name='incoming', email_endpoint='https://hooks.example/email')
+            with mock.patch('ship.tools.request.urlopen', return_value=_FakeResponse(202, {'accepted': True})):
+                result = executor.execute(
+                    [{'tool': 'sendEmail', 'message': 'parcel moved', 'contacts': ['owner@example.com']}],
+                    location,
+                    self.movement_payload,
+                )
+
+            events = audit_logger.read_all()
+            self.assertEqual([event['event_type'] for event in events], ['webhook_attempted', 'webhook_succeeded'])
+            self.assertEqual(events[0]['payload']['attempt_id'], events[1]['payload']['attempt_id'])
+            self.assertEqual(events[0]['payload']['tool'], 'sendEmail')
+            self.assertEqual(events[1]['payload']['http_status'], 202)
+            self.assertEqual(result[0]['status'], 202)
+
+    def test_webhook_failure_logs_attempt_and_failure(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            audit_logger = AuditLogger(Path(tmp) / 'audit.json')
+            executor = MovementToolExecutor(timeout=0.1, audit_logger=audit_logger)
+            location = LocationConfig(name='incoming', whatsapp_endpoint='https://hooks.example/whatsapp')
+            with mock.patch('ship.tools.request.urlopen', side_effect=RuntimeError('network down')):
+                result = executor.execute(
+                    [{'tool': 'sendWhatsapp', 'message': 'parcel moved'}],
+                    location,
+                    self.movement_payload,
+                )
+
+            events = audit_logger.read_all()
+            self.assertEqual([event['event_type'] for event in events], ['webhook_attempted', 'webhook_failed'])
+            self.assertEqual(events[0]['payload']['attempt_id'], events[1]['payload']['attempt_id'])
+            self.assertEqual(events[1]['payload']['error'], 'network down')
+            self.assertEqual(result[0]['status'], 'error')
 
 
 class InventoryInferenceClientToolListTests(unittest.TestCase):

@@ -15,12 +15,16 @@ What it does:
 - Uses tool-style movement actions: `mv`, `sendUberDelivery`, `sendWhatsapp`, `sendEmail`, `makeCall`, `showToast`.
 - Detects filesystem moves done by Finder or command line.
 - Writes audit trails to JSON.
+- Logs each configured email, WhatsApp, and call webhook as correlated `webhook_attempted`,
+  `webhook_succeeded`, or `webhook_failed` audit events.
+- Indexes `## Webhook` definitions from every `ship.md` in SQLite. Live file events invoke
+  applicable webhooks from the root down to the nearest folder; startup backfills only index them.
 
 Recommended paths:
 - Watched root: `~/ship` (set `SHIP_ROOT_PATH=~/ship`; the legacy compatibility with `CP_ROOT_PATH` remains available)
-- Support/config: `~/Library/Application Support/ship-md/`
-- Audit trail: `~/Library/Application Support/ship-md/audit-trail.json`
-- Inventory index: `~/Library/Application Support/ship-md/inventory.db`
+- Support/config: `~/ship/.ship/`
+- Audit trail: `~/ship/.ship/audit-trail.json`
+- Inventory and webhook index: `~/ship/.ship/inventory.db`
 
 ## ship.md format
 
@@ -41,6 +45,9 @@ Example:
 ```
 
 If an arriving file name matches one of the inventory items, ship.md can move it into that folder and notify contacts.
+
+Webhook definitions may use `${ENV_VAR}` for secrets and `{{ context.* }}`, `{{ event.* }}`,
+or `{{ inventory }}` templates. Authorization headers are redacted from audit logs.
 
 ## Setup
 
@@ -102,7 +109,7 @@ To distribute a disk image installer:
 
 - `HERMES_PORTAL_API_KEY` for image recognition and movement-planning inference.
 - `SHIP_ROOT_PATH` to set the watched root (for example `~/ship`). Legacy `CP_ROOT_PATH` is also still supported.
-- `SHIP_SUPPORT_DIR` or `CP_SUPPORT_DIR` to override config storage.
+- `SHIP_SUPPORT_DIR` or `CP_SUPPORT_DIR` to override config storage. By default, state is stored in `.ship/` under the watched root.
 - `SHIP_EMAIL_ENDPOINT` / `CP_EMAIL_ENDPOINT`
 - `SHIP_WHATSAPP_ENDPOINT` / `CP_WHATSAPP_ENDPOINT`
 - `SHIP_CALL_ENDPOINT` / `CP_CALL_ENDPOINT`
@@ -165,6 +172,6 @@ Double-clicking it will:
 - forget the installer receipt `com.boskykode.shipmd.pkg`
 
 It intentionally leaves support data in:
-- `~/Library/Application Support/ship-md/`
+- `~/ship/.ship/`
 
 That keeps audit logs and local state unless you remove them manually.

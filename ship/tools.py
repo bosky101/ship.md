@@ -8,13 +8,15 @@ from pathlib import Path
 from typing import Any
 from urllib import error, request
 
+from .audit import AuditLogger
 from .models import LocationConfig
 
 
 class MovementToolExecutor:
-    def __init__(self, prompt_provider=None, timeout: float = 15.0):
+    def __init__(self, prompt_provider=None, timeout: float = 15.0, audit_logger: AuditLogger | None = None):
         self.prompt_provider = prompt_provider
         self.timeout = timeout
+        self.audit_logger = audit_logger
 
     def execute(
         self,
@@ -79,6 +81,13 @@ class MovementToolExecutor:
         }
         if not endpoint:
             return {'tool': tool_name, 'status': 'skipped', 'reason': 'no endpoint configured', 'payload': payload}
+        attempt_id = str(uuid.uuid4())
+        self._log_webhook('webhook_attempted', {
+            'attempt_id': attempt_id,
+            'tool': tool_name,
+            'endpoint': endpoint,
+            'request_payload': payload,
+        })
         req = request.Request(
             endpoint,
             data=json.dumps(payload).encode('utf-8'),
@@ -88,16 +97,44 @@ class MovementToolExecutor:
         try:
             with request.urlopen(req, timeout=self.timeout) as response:
                 body = response.read().decode('utf-8', errors='replace')
+                self._log_webhook('webhook_succeeded', {
+                    'attempt_id': attempt_id,
+                    'tool': tool_name,
+                    'endpoint': endpoint,
+                    'http_status': response.status,
+                    'response_body': body,
+                })
                 return {'tool': tool_name, 'status': response.status, 'endpoint': endpoint, 'response_body': body}
         except error.HTTPError as exc:
+            body = exc.read().decode('utf-8', errors='replace')
+            self._log_webhook('webhook_failed', {
+                'attempt_id': attempt_id,
+                'tool': tool_name,
+                'endpoint': endpoint,
+                'http_status': exc.code,
+                'response_body': body,
+                'error': str(exc),
+            })
             return {
                 'tool': tool_name,
                 'status': exc.code,
                 'endpoint': endpoint,
-                'response_body': exc.read().decode('utf-8', errors='replace'),
+                'response_body': body,
             }
         except Exception as exc:
+            self._log_webhook('webhook_failed', {
+                'attempt_id': attempt_id,
+                'tool': tool_name,
+                'endpoint': endpoint,
+                'http_status': None,
+                'response_body': str(exc),
+                'error': str(exc),
+            })
             return {'tool': tool_name, 'status': 'error', 'endpoint': endpoint, 'response_body': str(exc)}
+
+    def _log_webhook(self, event_type: str, payload: dict[str, Any]) -> None:
+        if self.audit_logger is not None:
+            self.audit_logger.append(event_type, payload)
 
     @staticmethod
     def _resolve_endpoint(tool_name: str, location_cfg: LocationConfig | None) -> str | None:

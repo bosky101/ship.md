@@ -6,7 +6,7 @@ UNINSTALLER_PATH="/Applications/Uninstall ship.md.command"
 RECEIPT_ID="com.boskykode.shipmd.pkg"
 LEGACY_RECEIPT_ID="com.aigrantsindia.shipmd.pkg"
 CURRENT_USER="$(stat -f%Su /dev/console)"
-SUPPORT_DIR="/Users/${CURRENT_USER}/Library/Application Support/ship-md"
+SUPPORT_DIR="/Users/${CURRENT_USER}/ship/.ship"
 
 read -r -d '' UNINSTALL_SCRIPT <<'EOS' || true
 set -euo pipefail
@@ -15,7 +15,7 @@ UNINSTALLER_PATH="/Applications/Uninstall ship.md.command"
 RECEIPT_ID="com.boskykode.shipmd.pkg"
 LEGACY_RECEIPT_ID="com.aigrantsindia.shipmd.pkg"
 CURRENT_USER="$(stat -f%Su /dev/console)"
-SUPPORT_DIR="/Users/${CURRENT_USER}/Library/Application Support/ship-md"
+SUPPORT_DIR="/Users/${CURRENT_USER}/ship/.ship"
 
 /usr/bin/pkill -f "$APP_PATH" 2>/dev/null || true
 /bin/rm -rf "$APP_PATH"
@@ -32,7 +32,7 @@ osascript <<OSA
 set confirmed to button returned of (display dialog "Uninstall ship.md from this Mac?
 
 This removes the app bundle and installer receipts.
-It leaves your support data in ~/Library/Application Support/ship-md." buttons {"Cancel", "Uninstall"} default button "Uninstall" with icon caution)
+It leaves your support data in ~/ship/.ship." buttons {"Cancel", "Uninstall"} default button "Uninstall" with icon caution)
 if confirmed is not "Uninstall" then
   error number -128
 end if

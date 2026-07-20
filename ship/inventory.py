@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import re
 import sqlite3
+from contextlib import closing
 from pathlib import Path
 
 from .models import utc_now_iso
@@ -17,7 +18,7 @@ class InventoryIndex:
         self.bootstrap()
 
     def bootstrap(self) -> None:
-        with sqlite3.connect(self.db_path) as connection:
+        with closing(sqlite3.connect(self.db_path)) as connection:
             connection.execute(
                 """
                 create table if not exists inventory_index (
@@ -39,7 +40,7 @@ class InventoryIndex:
         file_path = Path(file_path)
         previous_path = Path(previous_path) if previous_path is not None else None
         quantities = self.extract_quantities(file_path)
-        with sqlite3.connect(self.db_path) as connection:
+        with closing(sqlite3.connect(self.db_path)) as connection:
             if previous_path is not None and str(previous_path) != str(file_path):
                 connection.execute('delete from inventory_index where source_file = ?', (str(previous_path),))
             connection.execute('delete from inventory_index where source_file = ?', (str(file_path),))
@@ -52,9 +53,17 @@ class InventoryIndex:
         return quantities
 
     def delete_file(self, file_path: Path) -> None:
-        with sqlite3.connect(self.db_path) as connection:
+        with closing(sqlite3.connect(self.db_path)) as connection:
             connection.execute('delete from inventory_index where source_file = ?', (str(file_path),))
             connection.commit()
+
+    def rows_for_file(self, file_path: Path) -> list[dict[str, int | str]]:
+        with closing(sqlite3.connect(self.db_path)) as connection:
+            rows = connection.execute(
+                'select item_name, quantity from inventory_index where source_file = ? order by item_name',
+                (str(file_path),),
+            ).fetchall()
+        return [{'item_name': row[0], 'quantity': row[1]} for row in rows]
 
     def extract_quantities(self, file_path: Path) -> list[tuple[str, int]]:
         if not self.is_text_file(file_path):

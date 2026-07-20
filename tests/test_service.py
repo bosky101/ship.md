@@ -6,8 +6,9 @@ import tempfile
 import unittest
 import zipfile
 from pathlib import Path
+from unittest import mock
 
-from ship.service import ShipService
+from ship.service import ShipService, build_service, default_paths
 from ship.shipfile import parse_ship_markdown
 
 
@@ -111,6 +112,16 @@ class StubToolExecutor:
         return results
 
 
+class StubWebhookExecutor:
+    def __init__(self):
+        self.calls: list[dict] = []
+
+    def execute(self, definition, event, inventory):
+        call = {'definition': definition, 'event': event, 'inventory': inventory}
+        self.calls.append(call)
+        return {'status': 200, 'source_file': definition.source_file}
+
+
 class ShipWatcherTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -126,6 +137,7 @@ class ShipWatcherTests(unittest.TestCase):
         self.service.tool_executor = StubToolExecutor(self.prompt)
         self.service.processor.inference_client = self.service.inference_client
         self.service.processor.tool_executor = self.service.tool_executor
+        self.service.processor.webhook_executor = StubWebhookExecutor()
         self.service.bootstrap()
 
     def tearDown(self):
@@ -361,6 +373,51 @@ class ShipWatcherTests(unittest.TestCase):
             self.fetch_inventory_rows(),
             [('warehouse', 'apples', 10, str(destination))],
         )
+
+    def test_live_event_calls_hierarchical_webhooks_parent_first(self):
+        root_ship = self.root / 'ship.md'
+        root_ship.write_text('## Webhook\n- url: https://hooks.example/root\n', encoding='utf-8')
+        self.service.processor.process_file_arrival(root_ship)
+        incoming = self.register_folder('incoming')
+        child_ship = incoming / 'ship.md'
+        child_ship.write_text('## Webhook\n- url: https://hooks.example/incoming\n', encoding='utf-8')
+        self.service.processor.process_file_arrival(child_ship, event_kind='updated')
+
+        parcel = incoming / 'parcel.txt'
+        parcel.write_text('3 boxes', encoding='utf-8')
+        event = self.service.processor.process_file_arrival(parcel)
+
+        calls = self.service.processor.webhook_executor.calls
+        self.assertEqual(
+            [call['definition'].url for call in calls],
+            ['https://hooks.example/root', 'https://hooks.example/incoming'],
+        )
+        self.assertEqual(calls[0]['inventory'], [{'item_name': 'boxes', 'quantity': 3}])
+        self.assertEqual(len(event['payload']['webhook_results']), 2)
+
+    def test_support_files_are_ignored_by_event_processor(self):
+        support_file = self.support / 'audit-trail.json'
+        support_file.write_text('[]', encoding='utf-8')
+        before = len(self.service.audit_logger.read_all())
+
+        result = self.service.processor.process_file_arrival(support_file)
+
+        self.assertIsNone(result)
+        self.assertEqual(len(self.service.audit_logger.read_all()), before)
+
+
+class DefaultPathTests(unittest.TestCase):
+    def test_default_support_directory_is_hidden_inside_root(self):
+        with mock.patch.dict('os.environ', {}, clear=True):
+            root, support = default_paths()
+        self.assertEqual(support, root / '.ship')
+
+    def test_custom_root_uses_its_own_hidden_support_directory(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / 'custom-root'
+            with mock.patch.dict('os.environ', {}, clear=True):
+                service = build_service(root_path=root, prompt_provider=StubPromptProvider())
+            self.assertEqual(service.support_dir, root / '.ship')
 
 
 if __name__ == '__main__':

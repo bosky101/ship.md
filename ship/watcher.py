@@ -13,6 +13,7 @@ from .inventory import InventoryIndex
 from .models import FolderRegistration
 from .shipfile import ShipDocument, build_ship_context_text, collect_ship_documents, parse_ship_markdown
 from .tools import MovementToolExecutor
+from .webhooks import WebhookExecutor, WebhookIndex
 
 IMAGE_EXTENSIONS = {'.jpg', '.jpeg', '.png', '.gif', '.bmp', '.tif', '.tiff', '.webp', '.heic'}
 
@@ -51,6 +52,8 @@ class EventProcessor:
         inference_client: InventoryInferenceClient,
         tool_executor: MovementToolExecutor,
         inventory_index: InventoryIndex,
+        webhook_index: WebhookIndex,
+        webhook_executor: WebhookExecutor,
     ):
         self.root_path = root_path
         self.config_store = config_store
@@ -59,10 +62,20 @@ class EventProcessor:
         self.inference_client = inference_client
         self.tool_executor = tool_executor
         self.inventory_index = inventory_index
+        self.webhook_index = webhook_index
+        self.webhook_executor = webhook_executor
+        self.support_dir = inventory_index.db_path.parent.expanduser().resolve()
 
     def backfill_tree(self, detected_via: str = 'backfill') -> list[dict[str, Any]]:
         events: list[dict[str, Any]] = []
         self.root_path.mkdir(parents=True, exist_ok=True)
+        webhook_count = self.webhook_index.sync_tree()
+        if webhook_count:
+            events.append(self.audit_logger.append('webhooks_indexed', {
+                'root_path': str(self.root_path),
+                'webhook_count': webhook_count,
+                'detected_via': detected_via,
+            }))
         for child in sorted(self.root_path.iterdir()):
             if not child.is_dir() or child.name.startswith('.'):
                 continue
@@ -114,18 +127,25 @@ class EventProcessor:
         detected_via: str = 'filesystem',
         event_kind: str = 'created',
     ) -> dict[str, Any] | None:
+        if self._is_support_path(path):
+            return None
         if path.is_dir():
             return None
+        if path.name.lower() == 'ship.md':
+            webhook_count = self.webhook_index.reindex_file(path, previous_path=source_path)
+            folder_name = folder_name_from_path(self.root_path, path.parent)
+            folder = self.config_store.get_folder(folder_name) if folder_name else None
+            return self.audit_logger.append('ship_updated', {
+                'folder_name': folder.name if folder else (folder_name or self.root_path.name),
+                'location': folder.location if folder else None,
+                'path': str(path),
+                'previous_path': str(source_path) if source_path else None,
+                'webhook_count': webhook_count,
+                'detected_via': detected_via,
+            })
         folder = self._ensure_folder_registration(path, detected_via)
         if folder is None:
             return None
-        if path.name.lower() == 'ship.md':
-            return self.audit_logger.append('ship_updated', {
-                'folder_name': folder.name,
-                'location': folder.location,
-                'path': str(path),
-                'detected_via': detected_via,
-            })
         if path.suffix.lower() == '.zip':
             return self._handle_zip_file(folder, path, detected_via=detected_via, event_kind=event_kind)
         return self._route_file(
@@ -137,6 +157,8 @@ class EventProcessor:
         )
 
     def process_file_move(self, source_path: Path, destination_path: Path, detected_via: str = 'filesystem') -> dict[str, Any] | None:
+        if self._is_support_path(destination_path):
+            return None
         return self.process_file_arrival(destination_path, source_path=source_path, detected_via=detected_via, event_kind='moved')
 
     def process_manual_move(self, source_path: Path, destination_path: Path, message: str | None = None) -> dict[str, Any] | None:
@@ -334,9 +356,11 @@ class EventProcessor:
         })
         if not candidate_documents and requested_destination is None:
             quantities = self._sync_inventory_for_file(path, source_path)
+            webhook_results = self._trigger_webhooks(path, source_path, event_kind, detected_via)
             observed_event['payload']['text_inventory'] = [
                 {'item_name': item_name, 'quantity': quantity} for item_name, quantity in quantities
             ]
+            observed_event['payload']['webhook_results'] = webhook_results
             return observed_event
         plan = self.inference_client.plan_move(
             file_path=path,
@@ -359,6 +383,7 @@ class EventProcessor:
         final_path = Path(self._extract_final_path(tool_results, requested_destination or path))
         previous_path = source_path if source_path is not None else (path if final_path != path else None)
         quantities = self._sync_inventory_for_file(final_path, previous_path)
+        webhook_results = self._trigger_webhooks(final_path, source_path, event_kind, detected_via)
         return self.audit_logger.append('movement_executed', {
             'event_kind': event_kind,
             'detected_via': detected_via,
@@ -375,6 +400,7 @@ class EventProcessor:
             'ship_contexts': plan.get('ship_contexts', [document.to_dict() for document in ship_documents]),
             'planned_tools': plan.get('tools', []),
             'tool_results': tool_results,
+            'webhook_results': webhook_results,
         })
 
     def _sync_inventory_for_file(self, file_path: Path, previous_path: Path | None) -> list[tuple[str, int]]:
@@ -384,6 +410,44 @@ class EventProcessor:
                 self.inventory_index.delete_file(previous_path)
             return []
         return self.inventory_index.reindex_file(file_path=file_path, folder_name=folder_name, previous_path=previous_path)
+
+    def _trigger_webhooks(
+        self,
+        file_path: Path,
+        source_path: Path | None,
+        event_kind: str,
+        detected_via: str,
+    ) -> list[dict[str, Any]]:
+        if detected_via == 'backfill' or event_kind in {'backfill', 'folder_backfill'}:
+            return []
+        event = {
+            'kind': event_kind,
+            'detected_via': detected_via,
+            'source': str(source_path) if source_path else None,
+            'destination': str(file_path),
+            'file_name': file_path.name,
+        }
+        inventory = self.inventory_index.rows_for_file(file_path)
+        return [
+            self.webhook_executor.execute(definition, event, inventory)
+            for definition in self.webhook_index.applicable_to(file_path)
+        ]
+
+    def process_file_deleted(self, path: Path) -> None:
+        if self._is_support_path(path):
+            return
+        if path.name.lower() == 'ship.md':
+            self.webhook_index.delete_file(path)
+            self.audit_logger.append('ship_removed', {'path': str(path), 'detected_via': 'filesystem'})
+        else:
+            self.inventory_index.delete_file(path)
+
+    def _is_support_path(self, path: Path) -> bool:
+        try:
+            path.expanduser().resolve().relative_to(self.support_dir)
+            return True
+        except ValueError:
+            return False
 
     def _ensure_folder_registration(self, path: Path, detected_via: str) -> FolderRegistration | None:
         folder_name = folder_name_from_path(self.root_path, path)
@@ -514,5 +578,14 @@ def make_watchdog_handler(processor: EventProcessor):
                     processor.process_directory_created(destination)
             else:
                 processor.process_file_move(Path(event.src_path), destination)
+
+        def on_modified(self, event):
+            path = Path(event.src_path)
+            if not event.is_directory and path.name.lower() == 'ship.md':
+                processor.process_file_arrival(path, event_kind='updated')
+
+        def on_deleted(self, event):
+            if not event.is_directory:
+                processor.process_file_deleted(Path(event.src_path))
 
     return ShipWatchdogHandler()

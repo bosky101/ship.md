@@ -11,6 +11,7 @@ class PackagingScriptTests(unittest.TestCase):
         self.assertTrue(path.exists())
         proc = subprocess.run(['bash', '-n', str(path)], capture_output=True, text=True)
         self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertIn('/ship/.ship', path.read_text())
 
     def test_build_script_mentions_uninstaller_outputs(self):
         text = Path('build_macos_installer.py').read_text()
